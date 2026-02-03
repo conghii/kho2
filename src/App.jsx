@@ -1,0 +1,41 @@
+import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { Layout } from "./components/Layout/Layout";
+import Dashboard from "./pages/Dashboard";
+import Inventory from "./pages/Inventory";
+import FinishedGoods from "./pages/FinishedGoods";
+import Products from "./pages/Products";
+import Production from "./pages/Production";
+import Suppliers from "./pages/Suppliers";
+import ImportExport from "./pages/ImportExport";
+import Settings from "./pages/Settings";
+import TransactionLogs from "./pages/TransactionLogs";
+import { useStore } from "./lib/store";
+import { useEffect } from "react";
+
+function App() {
+  const { syncData } = useStore();
+
+  useEffect(() => {
+    syncData();
+  }, [syncData]);
+
+  return (
+    <Router>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/inventory" element={<Inventory />} />
+          <Route path="/finished-goods" element={<FinishedGoods />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/production" element={<Production />} />
+          <Route path="/suppliers" element={<Suppliers />} />
+          <Route path="/import-export" element={<ImportExport />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/logs" element={<TransactionLogs />} />
+        </Routes>
+      </Layout>
+    </Router>
+  );
+}
+
+export default App;
