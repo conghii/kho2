@@ -708,18 +708,26 @@ function createFBAShipment(payload) {
 }
 
 function uploadImageToDrive(payload) {
-    // Input: { data: "base64...", name: "filename", type: "mime/type" }
+    // Input: { data: "base64...", name: "filename", type: "mime/type", folderId? }
     try {
-        const folderName = "POSITIVE_WMS_IMAGES";
         let folder;
-        const folders = DriveApp.getFoldersByName(folderName);
-        if (folders.hasNext()) {
-            folder = folders.next();
-        } else {
-            folder = DriveApp.createFolder(folderName);
-            // Ensure folder is publicly accessible if you want to view images without login
-            // Note: Organization permissions might restrict this.
-            folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        if (payload.folderId) {
+            try {
+                folder = DriveApp.getFolderById(payload.folderId);
+            } catch (err) {
+                // Fallback if ID is invalid or inaccessible
+            }
+        }
+
+        if (!folder) {
+            const folderName = "POSITIVE_WMS_IMAGES";
+            const folders = DriveApp.getFoldersByName(folderName);
+            if (folders.hasNext()) {
+                folder = folders.next();
+            } else {
+                folder = DriveApp.createFolder(folderName);
+                folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+            }
         }
 
         const blob = Utilities.newBlob(Utilities.base64Decode(payload.data), payload.type, payload.name);

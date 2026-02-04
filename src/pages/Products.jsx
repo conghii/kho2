@@ -1,8 +1,9 @@
 import { useStore } from "../lib/store";
-import { Plus, Box, Layers, Image as ImageIcon, ExternalLink, X, AlertTriangle, TrendingUp, Package, Search, Edit2, Trash2, CheckCircle2, History, Filter, Tag, ArrowUpDown, ChevronRight } from "lucide-react";
+import { Plus, Box, Layers, Image as ImageIcon, ExternalLink, X, AlertTriangle, TrendingUp, Package, Search, Edit2, Trash2, CheckCircle2, History, Filter, Tag, ArrowUpDown, ChevronRight, Upload, Loader2 } from "lucide-react";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { cn, getDriveDirectLink } from "../lib/utils";
 import { Link, useNavigate } from "react-router-dom";
+import { uploadImage } from "../services/api";
 
 // --- Custom Searchable Select ---
 const SearchableSelect = ({ items, value, onChange, placeholder }) => {
@@ -83,10 +84,95 @@ export default function Products() {
     const [categoryFilter, setCategoryFilter] = useState("ALL");
     const [sortConfig, setSortConfig] = useState({ key: 'fbaStock', direction: 'asc' });
 
+    // Image Upload State
+    const [isUploading, setIsUploading] = useState(false);
+    const fileInputRef = useRef(null);
+
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalProduct, setModalProduct] = useState({ name: "", sku: "", asin: "", imageUrl: "", category: "" });
     const [isEdit, setIsEdit] = useState(false);
+
+
+    // Column Resizing State
+    const [colWidths, setColWidths] = useState(() => {
+        const saved = localStorage.getItem("TABLE_COL_WIDTHS_PRODUCTS");
+        return saved ? JSON.parse(saved) : {
+            name: 300,
+            unitCost: 150,
+            sku: 180,
+            localStock: 85,
+            maxBuildable: 160,
+            fbaStock: 120,
+            daysOfSupply: 120,
+            inbound: 100,
+            actions: 100
+        };
+    });
+
+    // Save to localStorage whenever widths change
+    useEffect(() => {
+        localStorage.setItem("TABLE_COL_WIDTHS_PRODUCTS", JSON.stringify(colWidths));
+    }, [colWidths]);
+    const resizingRef = useRef(null);
+
+    const COLUMNS = [
+        { key: 'name' },
+        { key: 'unitCost' },
+        { key: 'sku' },
+        { key: 'localStock' },
+        { key: 'maxBuildable' },
+        { key: 'fbaStock' },
+        { key: 'daysOfSupply' },
+        { key: 'inbound' },
+        { key: 'actions' }
+    ];
+
+    const startResize = (e, key) => {
+        e.preventDefault();
+        const startX = e.clientX;
+        const startWidth = colWidths[key];
+        const colElement = document.getElementById(`col-${key}`);
+
+        // Visual feedback
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        let currentWidth = startWidth;
+        let animationFrameId;
+
+        const onMouseMove = (moveEvent) => {
+            const currentX = moveEvent.clientX;
+            const diff = currentX - startX;
+            currentWidth = Math.max(50, startWidth + diff); // Min width 50px
+
+            // Direct DOM update for performance (no re-renders)
+            if (colElement) {
+                requestAnimationFrame(() => {
+                    colElement.style.width = `${currentWidth}px`;
+                });
+            }
+        };
+
+        const onMouseUp = () => {
+            // Commit final width to React state
+            setColWidths(prev => ({
+                ...prev,
+                [key]: currentWidth
+            }));
+
+            // Clean up
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+
+            document.body.style.cursor = 'default';
+            document.body.style.userSelect = '';
+        };
+
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    };
 
     // Edit State (BOM)
     const [isEditingBOM, setIsEditingBOM] = useState(false);
@@ -172,7 +258,30 @@ export default function Products() {
         }, 0);
     }, [editRecipe, inventory]);
 
-    // --- LOGIC: Enrich Product Data ---
+    // Handle File Upload
+    const handleFileUpload = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        setIsUploading(true);
+        try {
+            const result = await uploadImage(file, "1IWhw2j92AmledFzihWYsPUxYQ6iW58-d");
+            if (result.status === "success") {
+                setModalProduct(prev => ({ ...prev, imageUrl: result.url }));
+            } else {
+                alert("Upload failed: " + result.message);
+            }
+        } catch (error) {
+            console.error(error);
+            alert("Upload error");
+        } finally {
+            setIsUploading(false);
+            // Reset input
+            if (fileInputRef.current) fileInputRef.current.value = "";
+        }
+    };
+
+    // --- COMPUTED: Enrich Product Data ---
     const enrichedProducts = useMemo(() => {
         return (products || []).map(product => {
             let unitCost = 0;
@@ -255,18 +364,28 @@ export default function Products() {
             : <TrendingUp className="w-3 h-3 text-blue-600 ml-1 inline-block rotate-180" />;
     };
 
-    const ThSortable = ({ label, columnKey, className, align = "left" }) => (
+    const ThSortable = ({ label, columnKey, className, align = "left", resizable = true }) => (
         <th
             className={cn(
-                "px-6 py-3 cursor-pointer hover:bg-gray-100 transition-colors select-none",
+                "px-4 py-3 cursor-pointer hover:bg-gray-100 transition-colors select-none relative group",
                 className,
                 align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
             )}
             onClick={() => handleSort(columnKey)}
         >
-            <div className={cn("flex items-center gap-1", align === "right" ? "justify-end" : align === "center" ? "justify-center" : "justify-start")}>
-                {label} <SortIcon columnKey={columnKey} />
+            <div className={cn("flex items-center gap-1 overflow-hidden", align === "right" ? "justify-end" : align === "center" ? "justify-center" : "justify-start")}>
+                <span className="truncate" title={label}>{label}</span> <SortIcon columnKey={columnKey} />
             </div>
+            {resizable && columnKey && (
+                <div
+                    className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize z-50 flex justify-end transform translate-x-1/2"
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => startResize(e, columnKey)}
+                >
+                    {/* Visual Line */}
+                    <div className="w-[2px] h-full bg-blue-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
+            )}
         </th>
     );
 
@@ -315,14 +434,23 @@ export default function Products() {
 
             {/* MASTER GRID */}
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm flex-1 overflow-hidden flex flex-col">
-                <div className="overflow-auto flex-1">
-                    <table className="w-full text-left border-collapse min-w-[1000px]">
-                        <thead className="bg-gray-50 sticky top-0 z-10 text-xs font-bold text-gray-500 uppercase tracking-wider">
+                <div className="overflow-x-auto overflow-y-auto flex-1 h-full">
+                    <table className="w-full text-left border-collapse min-w-[1000px] table-fixed table-dense">
+                        <colgroup>
+                            {COLUMNS.map(col => (
+                                <col
+                                    key={col.key}
+                                    id={`col-${col.key}`}
+                                    style={{ width: colWidths[col.key] }}
+                                />
+                            ))}
+                        </colgroup>
+                        <thead className="bg-gray-50 sticky top-0 z-10 text-xs lg:text-sm font-bold text-gray-500 uppercase tracking-wider">
                             <tr className="border-b border-gray-200">
-                                <th colSpan="3" className="px-6 py-3 border-r border-gray-200 bg-gray-100">Thông Tin Sản Phẩm</th>
-                                <th colSpan="2" className="px-6 py-3 border-r border-gray-200 text-center bg-blue-50/50 text-blue-700">Trạng Thái SX</th>
-                                <th colSpan="3" className="px-6 py-3 text-center bg-purple-50/50 text-purple-700">Sức Khỏe FBA</th>
-                                <th className="px-6 py-3 text-center">Hành Động</th>
+                                <th colSpan="3" className="px-4 py-2 border-r border-gray-200 bg-gray-100">Thông Tin Sản Phẩm</th>
+                                <th colSpan="2" className="px-4 py-2 border-r border-gray-200 text-center bg-blue-50/50 text-blue-700">Trạng Thái SX</th>
+                                <th colSpan="3" className="px-4 py-2 text-center bg-purple-50/50 text-purple-700">Sức Khỏe FBA</th>
+                                <th className="px-4 py-2 text-center">Hành Động</th>
                             </tr>
                             <tr className="border-b border-gray-200 bg-gray-50">
                                 <ThSortable label="Sản Phẩm" columnKey="name" />
@@ -349,35 +477,35 @@ export default function Products() {
                                 return (
                                     <tr key={product.sku} className="hover:bg-gray-50 transition-colors group">
                                         {/* Product Info */}
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-4">
-                                                <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden border border-gray-200 shrink-0">
+                                        <td className="px-4 py-2">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 bg-gray-100 rounded-lg overflow-hidden border border-gray-200 shrink-0">
                                                     <img src={getDriveDirectLink(product.imageUrl)} className="w-full h-full object-cover" alt="" referrerPolicy="no-referrer" />
                                                 </div>
-                                                <div className="flex flex-col">
-                                                    <span className="font-bold text-gray-900 line-clamp-2">{product.name}</span>
+                                                <div className="flex flex-col max-w-[180px]">
+                                                    <span className="font-bold text-gray-900 text-sm line-clamp-2" title={product.name}>{product.name}</span>
                                                     {product.category && (
-                                                        <span className="inline-flex items-center gap-1 w-fit mt-1 px-1.5 py-0.5 rounded bg-gray-100 text-[10px] font-medium text-gray-600">
-                                                            <Tag className="w-3 h-3" /> {product.category}
+                                                        <span className="inline-flex items-center gap-1 w-fit mt-0.5 px-1.5 py-0.5 rounded bg-gray-100 text-[10px] font-bold text-gray-600">
+                                                            <Tag className="w-2.5 h-2.5" /> {product.category}
                                                         </span>
                                                     )}
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4">
+                                        <td className="px-4 py-2">
                                             <div className="flex flex-col gap-1 items-start">
                                                 <button
                                                     onClick={() => openDrawer(product)}
-                                                    className="flex items-center gap-1.5 px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-xs font-semibold text-gray-700 transition-colors"
+                                                    className="flex items-center gap-1.5 px-2 py-0.5 bg-gray-100 hover:bg-gray-200 rounded text-[10px] font-semibold text-gray-700 transition-colors"
                                                 >
-                                                    <Layers className="w-3 h-3" /> {product.recipe.length} Nguyên Liệu
+                                                    <Layers className="w-3 h-3" /> {product.recipe?.length || 0} Nguyên Liệu
                                                 </button>
                                                 <span className="text-sm font-medium text-gray-500">
                                                     {product.unitCost.toLocaleString()} ₫
                                                 </span>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 border-r border-gray-200">
+                                        <td className="px-4 py-2 border-r border-gray-200">
                                             <div className="flex flex-col">
                                                 <span className="font-mono text-sm text-gray-900 font-bold">{product.sku}</span>
                                                 <a href={`https://www.amazon.com/dp/${product.asin}`} target="_blank" rel="noreferrer" className="text-xs text-blue-500 hover:underline flex items-center gap-1">
@@ -387,15 +515,15 @@ export default function Products() {
                                         </td>
 
                                         {/* Manufacturing Status */}
-                                        <td className="px-6 py-4 text-right">
+                                        <td className="px-4 py-2 text-right">
                                             <div className="flex flex-col items-end leading-tight">
                                                 <span className="text-sm font-bold text-gray-900">{product.localStock}</span>
-                                                <span className="text-[10px] text-gray-500 uppercase font-medium">cái</span>
+                                                <span className="text-[10px] text-gray-500 uppercase font-medium">unit</span>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 border-r border-gray-200">
+                                        <td className="px-4 py-2 border-r border-gray-200">
                                             <div className="flex flex-col items-center leading-tight">
-                                                <span className="text-[9px] font-black text-gray-400 uppercase tracking-tighter">Tối Đa</span>
+                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-tighter">Tối Đa</span>
                                                 <span className={cn(
                                                     "font-black text-sm",
                                                     product.maxBuildable < 20 ? "text-red-600" : "text-green-600"
@@ -403,7 +531,7 @@ export default function Products() {
                                                     {product.maxBuildable.toLocaleString()}
                                                 </span>
                                                 {product.maxBuildable < 20 && (
-                                                    <span className="text-[9px] text-red-500 font-bold">
+                                                    <span className="text-[9px] text-red-500 font-bold line-clamp-1" title={`Thiếu: ${product.bottleneck}`}>
                                                         Thiếu: {product.bottleneck}
                                                     </span>
                                                 )}
@@ -411,41 +539,41 @@ export default function Products() {
                                         </td>
 
                                         {/* FBA Health */}
-                                        <td className="px-6 py-4 text-right">
-                                            <div className="font-bold text-gray-900 flex items-center justify-end gap-1">
-                                                {product.fbaStock > 5000 && <AlertTriangle className="w-4 h-4 text-orange-500" title="Overstock! > 5000 units" />}
+                                        <td className="px-4 py-2 text-right">
+                                            <div className="font-bold text-gray-900 text-sm flex items-center justify-end gap-1">
+                                                {product.fbaStock > 5000 && <AlertTriangle className="w-3 h-3 text-orange-500" title="Overstock! > 5000 units" />}
                                                 {product.fbaStock}
                                             </div>
                                             <div className="text-xs text-gray-400">{product.avgDailySales} đơn/ngày</div>
                                         </td>
-                                        <td className="px-6 py-4 text-center">
-                                            <span className={cn("px-2 py-1 rounded-full text-xs font-bold", fbaStatusColor)}>
+                                        <td className="px-4 py-2 text-center">
+                                            <span className={cn("px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap", fbaStatusColor)}>
                                                 {product.daysOfSupply} Ngày
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 text-right text-gray-500 font-mono">
+                                        <td className="px-4 py-2 text-right text-gray-500 font-mono text-xs">
                                             {product.inbound || 0}
                                         </td>
 
                                         {/* Actions */}
-                                        <td className="px-6 py-4">
-                                            <div className="flex gap-1">
+                                        <td className="px-4 py-2">
+                                            <div className="flex gap-1 justify-end">
                                                 <button
                                                     onClick={() => openProductModal(product)}
-                                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                                    className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                                     title="Sửa sản phẩm"
                                                 >
-                                                    <Edit2 className="w-4 h-4" />
+                                                    <Edit2 className="w-3.5 h-3.5" />
                                                 </button>
                                                 <button
                                                     onClick={() => handleDelete(product.sku)}
-                                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                                    className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                                                     title="Xóa sản phẩm"
                                                 >
-                                                    <Trash2 className="w-4 h-4" />
+                                                    <Trash2 className="w-3.5 h-3.5" />
                                                 </button>
-                                                <Link to="/production" className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors" title="Lập kế hoạch">
-                                                    <TrendingUp className="w-4 h-4" />
+                                                <Link to="/production" className="p-1.5 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors" title="Lập kế hoạch">
+                                                    <TrendingUp className="w-3.5 h-3.5" />
                                                 </Link>
                                             </div>
                                         </td>
@@ -672,12 +800,29 @@ export default function Products() {
                                 <div className="space-y-1 col-span-2 pt-2 border-t border-gray-100">
                                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest pl-1">Ảnh Sản Phẩm (URL)</label>
                                     <div className="flex gap-3">
-                                        <input
-                                            className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-medium text-xs"
-                                            placeholder="https://images.com/..."
-                                            value={modalProduct.imageUrl}
-                                            onChange={e => setModalProduct({ ...modalProduct, imageUrl: e.target.value })}
-                                        />
+                                        <div className="relative flex-1">
+                                            <input
+                                                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-medium text-xs pr-10"
+                                                placeholder="https://images.com/..."
+                                                value={modalProduct.imageUrl}
+                                                onChange={e => setModalProduct({ ...modalProduct, imageUrl: e.target.value })}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => fileInputRef.current?.click()}
+                                                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-200 rounded-lg text-gray-500 transition-colors"
+                                                title="Tải ảnh từ máy tính"
+                                            >
+                                                {isUploading ? <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> : <Upload className="w-4 h-4" />}
+                                            </button>
+                                            <input
+                                                type="file"
+                                                ref={fileInputRef}
+                                                className="hidden"
+                                                accept="image/*"
+                                                onChange={handleFileUpload}
+                                            />
+                                        </div>
                                         {modalProduct.imageUrl && (
                                             <div className="w-12 h-12 rounded-xl border border-gray-200 overflow-hidden shrink-0 shadow-inner">
                                                 <img src={getDriveDirectLink(modalProduct.imageUrl)} className="w-full h-full object-cover" />
@@ -687,7 +832,6 @@ export default function Products() {
                                 </div>
                             </div>
                         </div>
-
 
                         <div className="p-6 border-t border-gray-100 bg-gray-50 flex gap-4">
                             <button

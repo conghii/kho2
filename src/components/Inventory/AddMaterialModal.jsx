@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { X, Package, Hash, Layers, Archive, Ruler, DollarSign, AlertCircle, Truck } from "lucide-react";
+import { useState, useRef } from "react";
+import { X, Package, Hash, Layers, Archive, Ruler, DollarSign, AlertCircle, Truck, Upload, Loader2 } from "lucide-react";
+import { uploadImage } from "../../services/api";
+import { getDriveDirectLink } from "../../lib/utils";
 
 export default function AddMaterialModal({ onClose, onAdd }) {
     const [formData, setFormData] = useState({
@@ -15,6 +17,37 @@ export default function AddMaterialModal({ onClose, onAdd }) {
         binLocation: ""
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isUploading, setIsUploading] = useState(false);
+    const fileInputRef = useRef(null);
+
+    const handleFileUpload = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        let targetFolderId = "1YYBrNWWO8i2nE7P_2Zitbfnznn1jxj-z"; // Default: Nguyên liệu chung
+        const nameLower = formData.name.toLowerCase();
+        if (nameLower.includes("tem dán lọ")) {
+            targetFolderId = "1LzTZyOVqCFoUO4dkbgQVWZd6DmsUw3D0";
+        } else if (nameLower.includes("tem dán nắp")) {
+            targetFolderId = "14KPDD6XlmJtdUANXdc76Wfv4Uv8fj8in";
+        }
+
+        setIsUploading(true);
+        try {
+            const result = await uploadImage(file, targetFolderId);
+            if (result.status === "success") {
+                setFormData(prev => ({ ...prev, imageUrl: result.url }));
+            } else {
+                alert("Upload failed: " + result.message);
+            }
+        } catch (error) {
+            console.error(error);
+            alert("Upload error");
+        } finally {
+            setIsUploading(false);
+            if (fileInputRef.current) fileInputRef.current.value = "";
+        }
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -179,13 +212,37 @@ export default function AddMaterialModal({ onClose, onAdd }) {
                             <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest pl-1 flex items-center gap-2">
                                 Ảnh Minh Họa (URL)
                             </label>
-                            <input
-                                type="text"
-                                className="w-full px-5 py-3.5 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 text-sm font-medium text-gray-500 transition-all"
-                                placeholder="Link ảnh từ Drive..."
-                                value={formData.imageUrl}
-                                onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
-                            />
+                            <div className="flex gap-2">
+                                <div className="relative flex-1">
+                                    <input
+                                        type="text"
+                                        className="w-full px-5 py-3.5 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 text-sm font-medium text-gray-500 transition-all pr-12"
+                                        placeholder="Link ảnh từ Drive..."
+                                        value={formData.imageUrl}
+                                        onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 p-2 hover:bg-gray-200 rounded-xl text-gray-500 transition-colors"
+                                        title="Tải ảnh từ máy tính"
+                                    >
+                                        {isUploading ? <Loader2 className="w-5 h-5 animate-spin text-blue-600" /> : <Upload className="w-5 h-5" />}
+                                    </button>
+                                    <input
+                                        type="file"
+                                        ref={fileInputRef}
+                                        className="hidden"
+                                        accept="image/*"
+                                        onChange={handleFileUpload}
+                                    />
+                                </div>
+                                {formData.imageUrl && (
+                                    <div className="w-14 h-14 rounded-2xl border border-gray-100 overflow-hidden shrink-0 shadow-sm">
+                                        <img src={getDriveDirectLink(formData.imageUrl)} className="w-full h-full object-cover" />
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
 

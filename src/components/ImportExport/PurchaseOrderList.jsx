@@ -106,7 +106,7 @@ export default function PurchaseOrderList({ onNewPO, onSelectPO }) {
             {/* 3. Enterprise Data Grid */}
             <div className="bg-white rounded-lg border border-gray-200 shadow-sm flex-1 overflow-hidden flex flex-col">
                 <div className="overflow-auto flex-1">
-                    <table className="w-full text-left border-collapse">
+                    <table className="w-full text-left border-collapse min-w-[1000px]">
                         {/* Sticky Header */}
                         <thead className="bg-gray-50 border-b border-gray-200 sticky top-0 z-10 shadow-sm">
                             <tr>

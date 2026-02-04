@@ -1,1 +1,15 @@
 @import "tailwindcss";
+
+@layer base {
+    html {
+        font-size: var(--app-font-size, 16px);
+    }
+}
+
+@layer utilities {
+
+    .table-dense th,
+    .table-dense td {
+        @apply px-2 py-2;
+    }
+}

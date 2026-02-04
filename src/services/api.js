@@ -74,17 +74,18 @@ export const receivePurchaseOrder = async (poId) => {
  * Upload Image to Google Drive
  * @param {File} file The file object from input type='file'
  */
-export const uploadImage = async (file) => {
+export const uploadImage = async (file, folderId = null) => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.readAsDataURL(file);
         reader.onload = async () => {
             try {
-                const base64Content = reader.result.split(',')[1]; // Remove "data:image/jpeg;base64," prefix
+                const base64Content = reader.result.split(',')[1];
                 const result = await postToSheet("UPLOAD_IMAGE", {
                     data: base64Content,
                     name: file.name,
-                    type: file.type
+                    type: file.type,
+                    folderId: folderId
                 });
                 resolve(result);
             } catch (err) {

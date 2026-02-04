@@ -24,6 +24,13 @@ export const useStore = create((set, get) => ({
     isLoading: false,
     lastSync: null,
 
+    // --- UI Settings ---
+    fontSize: localStorage.getItem("SETTINGS_FONT_SIZE") || "16px",
+    setFontSize: (size) => {
+        localStorage.setItem("SETTINGS_FONT_SIZE", size);
+        set({ fontSize: size });
+    },
+
     // --- Production (BATCH) ---
     commitProductionBatch: async (items) => {
         set({ isLoading: true });

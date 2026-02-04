@@ -6,7 +6,7 @@ import {
     Calendar, MapPin, Search, ChevronRight, X,
     Calculator, Info
 } from "lucide-react";
-import { cn } from "../../lib/utils";
+import { cn, getDriveDirectLink } from "../../lib/utils";
 
 // Mock FBA Locations
 const FBA_LOCATIONS = ["CLT2", "LAX9", "AVP1", "TEB9", "GYR3"];
@@ -156,7 +156,9 @@ export default function FBAShipmentTab() {
                                 <tr key={p.sku} className="hover:bg-gray-50 transition-colors">
                                     <td className="p-4">
                                         <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded bg-gray-100 flex-shrink-0"></div>
+                                            <div className="w-10 h-10 rounded bg-gray-100 flex-shrink-0 overflow-hidden border border-gray-200">
+                                                <img src={getDriveDirectLink(p.imageUrl)} className="w-full h-full object-cover" alt="" />
+                                            </div>
                                             <div>
                                                 <p className="font-bold text-gray-900">{p.name}</p>
                                                 <p className="text-xs text-gray-500 font-mono">{p.sku}</p>
@@ -379,47 +381,49 @@ export default function FBAShipmentTab() {
                         Chưa có lô hàng nào.
                     </div>
                 ) : (
-                    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-                        <table className="w-full text-left">
-                            <thead className="bg-gray-50 text-xs text-gray-500 uppercase font-bold">
-                                <tr>
-                                    <th className="p-4">Mã Lô</th>
-                                    <th className="p-4">Tên</th>
-                                    <th className="p-4">Kho Đích</th>
-                                    <th className="p-4 text-center">SL (Cái)</th>
-                                    <th className="p-4 text-center">Trạng Thái</th>
-                                    <th className="p-4 text-right">Chi Tiết</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                                {fbaShipments.map(s => (
-                                    <tr key={s.id} className="hover:bg-blue-50/50 transition-colors group cursor-pointer" onClick={() => { setSelectedShipment(s); setView("DETAIL"); }}>
-                                        <td className="p-4 font-mono font-bold text-gray-700">{s.id}</td>
-                                        <td className="p-4">
-                                            <p className="font-bold text-gray-900">{s.name}</p>
-                                            <p className="text-xs text-gray-400">{new Date(s.createdDate).toLocaleDateString()}</p>
-                                        </td>
-                                        <td className="p-4">
-                                            <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs font-bold">{s.destination}</span>
-                                        </td>
-                                        <td className="p-4 text-center font-bold text-gray-900">{s.totalUnits}</td>
-                                        <td className="p-4 text-center">
-                                            <span className={cn(
-                                                "px-2 py-1 rounded text-[10px] uppercase font-bold",
-                                                s.status === 'WORKING' ? "bg-orange-100 text-orange-700" :
-                                                    s.status === 'SHIPPED' ? "bg-blue-100 text-blue-700" :
-                                                        "bg-green-100 text-green-700"
-                                            )}>
-                                                {s.status}
-                                            </span>
-                                        </td>
-                                        <td className="p-4 text-right">
-                                            <ChevronRight className="w-5 h-5 text-gray-300 group-hover:text-blue-500" />
-                                        </td>
+                    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm flex flex-col">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left min-w-[700px]">
+                                <thead className="bg-gray-50 text-xs text-gray-500 uppercase font-bold">
+                                    <tr>
+                                        <th className="p-4">Mã Lô</th>
+                                        <th className="p-4">Tên</th>
+                                        <th className="p-4">Kho Đích</th>
+                                        <th className="p-4 text-center">SL (Cái)</th>
+                                        <th className="p-4 text-center">Trạng Thái</th>
+                                        <th className="p-4 text-right">Chi Tiết</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                    {fbaShipments.map(s => (
+                                        <tr key={s.id} className="hover:bg-blue-50/50 transition-colors group cursor-pointer" onClick={() => { setSelectedShipment(s); setView("DETAIL"); }}>
+                                            <td className="p-4 font-mono font-bold text-gray-700">{s.id}</td>
+                                            <td className="p-4">
+                                                <p className="font-bold text-gray-900">{s.name}</p>
+                                                <p className="text-xs text-gray-400">{new Date(s.createdDate).toLocaleDateString()}</p>
+                                            </td>
+                                            <td className="p-4">
+                                                <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs font-bold">{s.destination}</span>
+                                            </td>
+                                            <td className="p-4 text-center font-bold text-gray-900">{s.totalUnits}</td>
+                                            <td className="p-4 text-center">
+                                                <span className={cn(
+                                                    "px-2 py-1 rounded text-[10px] uppercase font-bold",
+                                                    s.status === 'WORKING' ? "bg-orange-100 text-orange-700" :
+                                                        s.status === 'SHIPPED' ? "bg-blue-100 text-blue-700" :
+                                                            "bg-green-100 text-green-700"
+                                                )}>
+                                                    {s.status}
+                                                </span>
+                                            </td>
+                                            <td className="p-4 text-right">
+                                                <ChevronRight className="w-5 h-5 text-gray-300 group-hover:text-blue-500" />
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 )}
             </div>
@@ -507,31 +511,33 @@ export default function FBAShipmentTab() {
                 </div>
 
                 {/* Contents */}
-                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-                    <table className="w-full text-left">
-                        <thead className="bg-gray-50 text-xs text-gray-400 uppercase font-bold border-b border-gray-100">
-                            <tr>
-                                <th className="p-4">SKU</th>
-                                <th className="p-4">Tên SP</th>
-                                <th className="p-4 text-center">Cấu Hình</th>
-                                <th className="p-4 text-center">Đã Gửi</th>
-                                <th className="p-4 text-center">Thực Nhận</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50">
-                            {selectedShipment.items.map(item => (
-                                <tr key={item.sku}>
-                                    <td className="p-4 font-mono text-xs">{item.sku}</td>
-                                    <td className="p-4 text-sm font-bold text-gray-700">{products.find(p => p.sku === item.sku)?.name}</td>
-                                    <td className="p-4 text-center text-xs text-gray-500">
-                                        {item.mode === 'CASE' ? `${item.unitsPerBox} x ${item.numBoxes} thùng` : 'Lẻ'}
-                                    </td>
-                                    <td className="p-4 text-center font-bold">{item.qty}</td>
-                                    <td className="p-4 text-center text-gray-400">-</td>
+                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm flex flex-col">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left min-w-[600px]">
+                            <thead className="bg-gray-50 text-xs text-gray-400 uppercase font-bold border-b border-gray-100">
+                                <tr>
+                                    <th className="p-4">SKU</th>
+                                    <th className="p-4">Tên SP</th>
+                                    <th className="p-4 text-center">Cấu Hình</th>
+                                    <th className="p-4 text-center">Đã Gửi</th>
+                                    <th className="p-4 text-center">Thực Nhận</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-gray-50">
+                                {selectedShipment.items.map(item => (
+                                    <tr key={item.sku}>
+                                        <td className="p-4 font-mono text-xs">{item.sku}</td>
+                                        <td className="p-4 text-sm font-bold text-gray-700">{products.find(p => p.sku === item.sku)?.name}</td>
+                                        <td className="p-4 text-center text-xs text-gray-500">
+                                            {item.mode === 'CASE' ? `${item.unitsPerBox} x ${item.numBoxes} thùng` : 'Lẻ'}
+                                        </td>
+                                        <td className="p-4 text-center font-bold">{item.qty}</td>
+                                        <td className="p-4 text-center text-gray-400">-</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         );

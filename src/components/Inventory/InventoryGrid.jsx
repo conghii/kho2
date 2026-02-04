@@ -1,7 +1,9 @@
 import { useState, useMemo } from "react";
 import { useStore } from "../../lib/store";
-import { Search, Filter, ArrowUpDown, ExternalLink, Columns, Box, MapPin, AlertTriangle, TrendingUp, History, X, DollarSign, ShoppingCart, Trash2, Edit2, Package, Image as ImageIcon } from "lucide-react";
+import { Search, Filter, ArrowUpDown, ExternalLink, Columns, Box, MapPin, AlertTriangle, TrendingUp, History, X, DollarSign, ShoppingCart, Trash2, Edit2, Package, Image as ImageIcon, Upload, Loader2 } from "lucide-react";
 import { cn, getDriveDirectLink } from "../../lib/utils";
+import { useRef } from "react";
+import { uploadImage } from "../../services/api";
 
 export default function InventoryGrid() {
     const { inventory, products, updateInventoryItem, deleteInventoryItem, isLoading } = useStore();
@@ -135,8 +137,8 @@ export default function InventoryGrid() {
             </div>
 
             {/* Toolbar */}
-            <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-                <div className="flex items-center gap-3 flex-1 max-w-md">
+            <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+                <div className="flex items-center gap-3 flex-1 w-full md:max-w-md">
                     <div className="relative w-full">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                         <input
@@ -158,24 +160,24 @@ export default function InventoryGrid() {
 
             {/* Data Grid */}
             <div className="flex-1 bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex flex-col">
-                <div className="overflow-auto flex-1 scrollbar-thin scrollbar-thumb-gray-200">
-                    <table className="w-full text-left border-collapse min-w-[1400px]">
-                        <thead>
-                            <tr className="bg-gray-50/50 border-b border-gray-100 text-[10px] uppercase tracking-widest font-black text-gray-400">
-                                <th className="px-5 py-4 w-16 sticky left-0 bg-gray-50 z-30">Ảnh</th>
-                                <th className="px-5 py-4 w-32 sticky left-16 bg-gray-50 z-30">Mã SKU</th>
-                                <th className="px-5 py-4 sticky left-48 bg-gray-50 z-30 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.05)]">Tên Nguyên Liệu</th>
-                                <th className="px-5 py-4 text-center bg-blue-50/50 text-blue-600">SX Tối Đa</th>
-                                <th className="px-5 py-4 text-right cursor-pointer hover:bg-gray-100 transition-colors" onClick={() => handleSort('stock')}>
+                <div className="overflow-x-auto overflow-y-auto flex-1 h-full">
+                    <table className="w-full text-left border-collapse min-w-[1200px] table-dense">
+                        <thead className="bg-gray-50/50 sticky top-0 z-30">
+                            <tr className="border-b border-gray-100 text-[10px] uppercase tracking-widest font-black text-gray-400">
+                                <th className="px-3 py-3 w-14 sticky left-0 bg-gray-50 z-40">Ảnh</th>
+                                <th className="px-3 py-3 w-28 sticky left-14 bg-gray-50 z-40">Mã SKU</th>
+                                <th className="px-3 py-3 sticky left-40 bg-gray-50 z-40 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.05)]">Tên Nguyên Liệu</th>
+                                <th className="px-3 py-3 text-center bg-blue-50/50 text-blue-600">SX Tối Đa</th>
+                                <th className="px-3 py-3 text-right cursor-pointer hover:bg-gray-100 transition-colors" onClick={() => handleSort('stock')}>
                                     <div className="flex items-center justify-end gap-1">Tồn Thực <ArrowUpDown className="w-3 h-3" /></div>
                                 </th>
-                                <th className="px-5 py-4 text-right text-orange-500">Đã Phân Bổ</th>
-                                <th className="px-5 py-4 text-right font-black text-green-600 bg-green-50/30">Khả Dụng</th>
-                                <th className="px-5 py-4 text-right text-indigo-500">Đang Về</th>
-                                <th className="px-5 py-4 text-center">Vị Trí</th>
-                                <th className="px-5 py-4 text-right">Đơn Giá</th>
-                                <th className="px-5 py-4 text-right">Tổng Giá Trị</th>
-                                <th className="px-5 py-4 text-center">Thao Tác</th>
+                                <th className="px-3 py-3 text-right text-orange-500">Đã Phân Bổ</th>
+                                <th className="px-3 py-3 text-right font-black text-green-600 bg-green-50/30">Khả Dụng</th>
+                                <th className="px-3 py-3 text-right text-indigo-500">Đang Về</th>
+                                <th className="px-3 py-3 text-center">Vị Trí</th>
+                                <th className="px-3 py-3 text-right">Đơn Giá</th>
+                                <th className="px-3 py-3 text-right">Tổng Giá Trị</th>
+                                <th className="px-3 py-3 text-center">Thao Tác</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
@@ -187,21 +189,21 @@ export default function InventoryGrid() {
 
                                 return (
                                     <tr key={item.id} className="group hover:bg-gray-50/80 transition-all cursor-pointer" onClick={() => setSelectedMaterial(item)}>
-                                        <td className="px-5 py-4 sticky left-0 bg-white group-hover:bg-gray-50 transition-colors z-20">
-                                            <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-gray-100 bg-gray-50">
+                                        <td className="px-3 py-2 sticky left-0 bg-white group-hover:bg-gray-50 transition-colors z-20">
+                                            <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-gray-100 bg-gray-50">
                                                 {driveImg ? (
                                                     <img src={driveImg} className="w-full h-full object-cover" />
                                                 ) : (
-                                                    <div className="w-full h-full flex items-center justify-center text-gray-300"><ImageIcon className="w-5 h-5" /></div>
+                                                    <div className="w-full h-full flex items-center justify-center text-gray-300"><ImageIcon className="w-4 h-4" /></div>
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4 sticky left-16 bg-white group-hover:bg-gray-50 transition-colors z-20 font-mono text-xs font-bold text-gray-500">
+                                        <td className="px-3 py-2 sticky left-14 bg-white group-hover:bg-gray-50 transition-colors z-20 font-mono text-xs font-bold text-gray-500">
                                             {item.id}
                                         </td>
-                                        <td className="px-5 py-4 sticky left-48 bg-white group-hover:bg-gray-50 transition-colors z-20 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.05)]">
+                                        <td className="px-3 py-2 sticky left-40 bg-white group-hover:bg-gray-50 transition-colors z-20 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.05)]">
                                             <div className="flex flex-col gap-0.5">
-                                                <span className="font-bold text-gray-900 group-hover:text-blue-600 transition-colors">{item.name}</span>
+                                                <span className="font-bold text-gray-900 text-xs group-hover:text-blue-600 transition-colors line-clamp-2" title={item.name}>{item.name}</span>
                                                 <div className="flex items-center gap-2">
                                                     <span className={cn(
                                                         "text-[9px] uppercase font-black px-1.5 py-0.5 rounded",
@@ -213,9 +215,9 @@ export default function InventoryGrid() {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4 text-center bg-blue-50/20">
-                                            <div className="flex flex-col items-center gap-1">
-                                                <span className={cn("font-black text-sm", bottleneck.maxOutput < 20 ? "text-rose-600" : "text-blue-700")}>
+                                        <td className="px-3 py-2 text-center bg-blue-50/20">
+                                            <div className="flex flex-col items-center gap-0.5">
+                                                <span className={cn("font-black text-xs", bottleneck.maxOutput < 20 ? "text-rose-600" : "text-blue-700")}>
                                                     {bottleneckLabel}
                                                 </span>
                                                 {bottleneck.productName !== 'N/A' && (
@@ -223,50 +225,50 @@ export default function InventoryGrid() {
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4 text-right">
+                                        <td className="px-3 py-2 text-right">
                                             <div className="flex flex-col items-end leading-none">
-                                                <span className="text-sm font-bold text-gray-900">{(item.stock || 0).toLocaleString()}</span>
-                                                <span className="text-[10px] text-gray-400 font-medium uppercase mt-1">{item.unit || 'cái'}</span>
+                                                <span className="text-xs font-bold text-gray-900">{(item.stock || 0).toLocaleString()}</span>
+                                                <span className="text-[9px] text-gray-400 font-medium uppercase mt-0.5">{item.unit || 'cái'}</span>
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4 text-right text-orange-500 font-medium text-xs">
+                                        <td className="px-3 py-2 text-right text-orange-500 font-medium text-xs">
                                             {item.allocated > 0 ? `-${item.allocated.toLocaleString()}` : '—'}
                                         </td>
-                                        <td className="px-5 py-4 text-right bg-green-50/10">
+                                        <td className="px-3 py-2 text-right bg-green-50/10">
                                             <div className="flex flex-col items-end leading-none">
-                                                <span className={cn("text-sm font-black", isLowStock ? "text-rose-600" : "text-green-700")}>
+                                                <span className={cn("text-xs font-black", isLowStock ? "text-rose-600" : "text-green-700")}>
                                                     {item.available.toLocaleString()}
                                                 </span>
-                                                <span className="text-[9px] text-gray-400 uppercase font-bold mt-1">Sẵn Sàng</span>
+                                                <span className="text-[9px] text-gray-400 uppercase font-bold mt-0.5">Sẵn Sàng</span>
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4 text-right text-indigo-600 font-bold text-xs">
+                                        <td className="px-3 py-2 text-right text-indigo-600 font-bold text-xs">
                                             {item.incoming > 0 ? `+${item.incoming.toLocaleString()}` : '—'}
                                         </td>
-                                        <td className="px-5 py-4 text-center">
-                                            <div className="inline-flex items-center gap-1 px-2 py-1 bg-slate-50 border border-slate-100 rounded text-[10px] font-bold text-slate-500 uppercase">
+                                        <td className="px-3 py-2 text-center">
+                                            <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-slate-50 border border-slate-100 rounded text-[9px] font-bold text-slate-500 uppercase">
                                                 <MapPin className="w-2.5 h-2.5" /> {item.binLocation || 'Kho A'}
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4 text-right text-xs font-medium text-gray-500">
+                                        <td className="px-3 py-2 text-right text-xs font-medium text-gray-500">
                                             {item.cost ? `${item.cost.toLocaleString()} ₫` : '—'}
                                         </td>
-                                        <td className="px-5 py-4 text-right">
-                                            <span className="text-sm font-bold text-gray-900">{item.totalValue ? `${item.totalValue.toLocaleString()} ₫` : '—'}</span>
+                                        <td className="px-3 py-2 text-right">
+                                            <span className="text-xs font-bold text-gray-900">{item.totalValue ? `${item.totalValue.toLocaleString()} ₫` : '—'}</span>
                                         </td>
-                                        <td className="px-5 py-4">
-                                            <div className="flex items-center justify-center gap-2">
+                                        <td className="px-3 py-2">
+                                            <div className="flex items-center justify-center gap-1">
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); setEditModalMaterial(item); }}
-                                                    className="p-2 hover:bg-white hover:text-blue-600 rounded-lg transition-all border border-transparent hover:border-gray-200"
+                                                    className="p-1.5 hover:bg-white hover:text-blue-600 rounded-lg transition-all border border-transparent hover:border-gray-200"
                                                 >
-                                                    <Edit2 className="w-4 h-4" />
+                                                    <Edit2 className="w-3.5 h-3.5" />
                                                 </button>
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }}
-                                                    className="p-2 hover:bg-rose-50 hover:text-rose-600 rounded-lg transition-all border border-transparent hover:border-rose-100"
+                                                    className="p-1.5 hover:bg-rose-50 hover:text-rose-600 rounded-lg transition-all border border-transparent hover:border-rose-100"
                                                 >
-                                                    <Trash2 className="w-4 h-4" />
+                                                    <Trash2 className="w-3.5 h-3.5" />
                                                 </button>
                                             </div>
                                         </td>
@@ -377,6 +379,37 @@ export default function InventoryGrid() {
 function MaterialEditModal({ material, onClose, onSave }) {
     const [form, setForm] = useState({ ...material });
     const [isSaving, setIsSaving] = useState(false);
+    const [isUploading, setIsUploading] = useState(false);
+    const fileInputRef = useRef(null);
+
+    const handleFileUpload = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        let targetFolderId = "1YYBrNWWO8i2nE7P_2Zitbfnznn1jxj-z"; // Default: Nguyên liệu chung
+        const nameLower = form.name.toLowerCase();
+        if (nameLower.includes("tem dán lọ")) {
+            targetFolderId = "1LzTZyOVqCFoUO4dkbgQVWZd6DmsUw3D0";
+        } else if (nameLower.includes("tem dán nắp")) {
+            targetFolderId = "14KPDD6XlmJtdUANXdc76Wfv4Uv8fj8in";
+        }
+
+        setIsUploading(true);
+        try {
+            const result = await uploadImage(file, targetFolderId);
+            if (result.status === "success") {
+                setForm(prev => ({ ...prev, imageUrl: result.url }));
+            } else {
+                alert("Upload failed: " + result.message);
+            }
+        } catch (error) {
+            console.error(error);
+            alert("Upload error");
+        } finally {
+            setIsUploading(false);
+            if (fileInputRef.current) fileInputRef.current.value = "";
+        }
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -406,12 +439,36 @@ function MaterialEditModal({ material, onClose, onSave }) {
 
                     <div className="space-y-2">
                         <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest pl-1">URL Ảnh (Google Drive)</label>
-                        <input
-                            type="text"
-                            className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 font-medium text-gray-600 text-sm"
-                            value={form.imageUrl}
-                            onChange={e => setForm({ ...form, imageUrl: e.target.value })}
-                        />
+                        <div className="flex gap-2">
+                            <div className="relative flex-1">
+                                <input
+                                    type="text"
+                                    className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 font-medium text-gray-600 text-sm pr-10"
+                                    value={form.imageUrl}
+                                    onChange={e => setForm({ ...form, imageUrl: e.target.value })}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-200 rounded-lg text-gray-500 transition-colors"
+                                    title="Tải ảnh từ máy tính"
+                                >
+                                    {isUploading ? <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> : <Upload className="w-4 h-4" />}
+                                </button>
+                                <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    className="hidden"
+                                    accept="image/*"
+                                    onChange={handleFileUpload}
+                                />
+                            </div>
+                            {form.imageUrl && (
+                                <div className="w-11 h-11 rounded-xl border border-gray-100 overflow-hidden shrink-0 shadow-sm">
+                                    <img src={getDriveDirectLink(form.imageUrl)} className="w-full h-full object-cover" />
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">

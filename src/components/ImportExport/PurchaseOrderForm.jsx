@@ -190,7 +190,7 @@ const ItemSelect = ({ value, onChange, disabled }) => {
 
 
 export default function PurchaseOrderForm({ po, onBack, onSave }) {
-    const { suppliers, products, purchaseOrders } = useStore();
+    const { suppliers, products, purchaseOrders, inventory } = useStore();
 
     // Helper: Generate Sequential ID
     const generatePOId = () => {
@@ -233,17 +233,20 @@ export default function PurchaseOrderForm({ po, onBack, onSave }) {
     const handleSmartAdd = (productSku, quantity) => {
         const product = products.find(p => p.sku === productSku);
         if (!product) return;
-        const newItems = product.recipe.map(r => ({
-            id: Date.now() + Math.random(),
-            materialId: r.materialId,
-            supplier: "", // Default empty
-            orderedQty: r.quantity * quantity,
-            receivedQty: 0,
-            price: 0,
-            note: `From Set: ${product.name}`,
-            isFromSet: true,
-            recipeName: product.name
-        }));
+        const newItems = product.recipe.map(r => {
+            const mat = inventory.find(m => m.id === r.materialId);
+            return {
+                id: Date.now() + Math.random(),
+                materialId: r.materialId,
+                supplier: "", // Default empty
+                orderedQty: r.quantity * quantity,
+                receivedQty: 0,
+                price: mat ? (mat.cost || 0) : 0,
+                note: `From Set: ${product.name}`,
+                isFromSet: true,
+                recipeName: product.name
+            };
+        });
         setItems([...items, ...newItems]);
         setShowSmartAdd(false);
         setSmartAddQty(100);
@@ -423,7 +426,7 @@ export default function PurchaseOrderForm({ po, onBack, onSave }) {
                         </div>
 
                         <div className="overflow-auto flex-1 pb-20">
-                            <table className="w-full text-left text-xs bg-white">
+                            <table className="w-full text-left text-xs bg-white min-w-[900px]">
                                 <thead className="bg-white border-b border-gray-100 sticky top-0 z-10 shadow-sm">
                                     <tr>
                                         <th className="px-3 py-2 text-gray-400 font-medium w-8 bg-gray-50/50">#</th>
@@ -453,7 +456,13 @@ export default function PurchaseOrderForm({ po, onBack, onSave }) {
                                                         <ItemSelect
                                                             value={item.materialId}
                                                             onChange={(newId) => {
-                                                                const n = [...items]; n[idx].materialId = newId; setItems(n);
+                                                                const n = [...items];
+                                                                n[idx].materialId = newId;
+                                                                // Auto-populate price
+                                                                const mat = inventory.find(m => m.id === newId);
+                                                                if (mat && mat.cost) n[idx].price = mat.cost;
+
+                                                                setItems(n);
                                                             }}
                                                             disabled={header.status !== 'DRAFT'}
                                                         />

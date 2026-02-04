@@ -281,7 +281,8 @@ export default function FinishedGoods() {
             <div className="flex flex-col gap-6">
 
                 {/* 1a. Stats Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* 1a. Stats Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
                     {/* Today Sales */}
                     <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center justify-between">
                         <div>
@@ -321,7 +322,7 @@ export default function FinishedGoods() {
             </div>
 
             {/* 2. Controls Row */}
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+            <div className="flex flex-col md:flex-row justify-between items-center gap-3 md:gap-4">
                 <div className="relative w-full md:w-96">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
@@ -333,40 +334,76 @@ export default function FinishedGoods() {
                     />
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2 w-full md:w-auto">
                     <button
                         onClick={() => setIsUploadModalOpen(true)}
-                        className="px-4 py-2 bg-white border border-gray-200 text-gray-600 font-bold text-sm rounded-lg hover:bg-gray-50 flex items-center gap-2 transition-colors shadow-sm"
+                        className="flex-1 md:flex-none justify-center px-4 py-2 bg-white border border-gray-200 text-gray-600 font-bold text-sm rounded-lg hover:bg-gray-50 flex items-center gap-2 transition-colors shadow-sm"
                     >
                         <FileSpreadsheet className="w-4 h-4" /> Import Report
                     </button>
-                    <button className="px-4 py-2 bg-white border border-gray-200 text-gray-600 font-bold text-sm rounded-lg hover:bg-gray-50 flex items-center gap-2 transition-colors shadow-sm">
+                    <button className="flex-1 md:flex-none justify-center px-4 py-2 bg-white border border-gray-200 text-gray-600 font-bold text-sm rounded-lg hover:bg-gray-50 flex items-center gap-2 transition-colors shadow-sm">
                         <Filter className="w-4 h-4" /> Filter
                     </button>
                 </div>
             </div>
 
             {/* 3. Data Table */}
-            <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
-                <div className="overflow-auto flex-1">
-                    <table className="w-full text-left border-collapse">
-                        <thead className="sticky top-0 z-20 bg-white">
+            {/* MOBILE (< md) */}
+            <div className="md:hidden space-y-4 pb-20">
+                {filteredAndSortedProducts.map((p, idx) => {
+                    let rankColor = "bg-gray-100 text-gray-500";
+                    if (idx === 0) rankColor = "bg-yellow-400 text-white shadow-md shadow-yellow-200";
+                    if (idx === 1) rankColor = "bg-gray-300 text-white";
+                    if (idx === 2) rankColor = "bg-orange-400 text-white";
+
+                    let supplyBadgeClass = "bg-gray-100 text-gray-600";
+                    if (p.daysOfSupply < 45) supplyBadgeClass = "bg-orange-50 text-orange-600 border border-orange-100";
+                    if (p.daysOfSupply < 21) supplyBadgeClass = "bg-red-50 text-red-600 border border-red-100 animate-pulse";
+                    const isOutOfStock = p.fbaStock <= 0;
+
+                    return (
+                        <div key={p.sku} className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm relative overflow-hidden">
+                            <div className="flex items-start gap-4 mb-4">
+                                <span className={cn("w-8 h-8 rounded-full flex items-center justify-center font-black text-xs shrink-0", rankColor)}>#{idx + 1}</span>
+                                <div className="w-16 h-16 bg-gray-100 rounded-lg border border-gray-200 overflow-hidden shrink-0"><img src={getDriveDirectLink(p.imageUrl)} className="w-full h-full object-cover" /></div>
+                                <div className="min-w-0">
+                                    <h4 className="font-bold text-gray-900 text-sm line-clamp-2 leading-tight">{p.name}</h4>
+                                    <p className="text-xs text-gray-400 font-mono mt-1">{p.sku}</p>
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 bg-gray-50 rounded-lg p-3">
+                                <div><p className="text-[10px] text-gray-400 font-bold uppercase">FBA Stock</p><p className="text-lg font-black text-gray-900">{p.fbaStock.toLocaleString()}</p></div>
+                                <div><p className="text-[10px] text-gray-400 font-bold uppercase">Supply</p><span className={cn("px-2 py-0.5 rounded text-[10px] font-bold mt-1 inline-block", supplyBadgeClass)}>{p.daysOfSupply > 365 ? "∞" : p.daysOfSupply} Days</span></div>
+                                <div><p className="text-[10px] text-gray-400 font-bold uppercase">Sold Today</p><p className={cn("text-lg font-black", p.velocityToday > 0 ? "text-green-600" : "text-gray-400")}>{p.velocityToday}</p></div>
+                                <div><p className="text-[10px] text-gray-400 font-bold uppercase">7-Day Avg</p><p className="text-lg font-black text-blue-600">{p.velocity7d}</p></div>
+                            </div>
+                        </div>
+                    )
+                })}
+            </div>
+
+            {/* DESKTOP (> md) */}
+            <div className="hidden md:flex bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden flex-1 flex-col">
+                <div className="overflow-x-auto overflow-y-auto flex-1 h-full">
+                    <table className="w-full text-left border-collapse min-w-[1200px] table-dense relative">
+                        <thead className="sticky top-0 z-30 bg-white shadow-sm">
                             {/* Top Headers */}
-                            <tr className="border-b border-gray-100 text-[10px] font-black uppercase tracking-widest text-gray-400">
-                                <th colSpan="2" className="px-6 py-2 bg-gray-50/50"></th>
-                                <th colSpan="2" className="px-6 py-2 text-center text-orange-600 bg-orange-50/30 border-l border-r border-orange-100">Distribution Channels (Amazon)</th>
-                                <th colSpan="2" className="px-6 py-2 text-center text-gray-600 bg-gray-50/50">Velocity & Planning</th>
-                                <th className="px-6 py-2"></th>
+                            <tr className="border-b border-gray-100 text-xs font-black uppercase tracking-widest text-gray-400 bg-gray-50/50">
+                                <th className="sticky left-0 top-0 z-40 bg-gray-50 w-12 border-r border-gray-200"></th>
+                                <th className="sticky left-12 top-0 z-40 bg-gray-50 shadow-[4px_0_4px_-2px_rgba(0,0,0,0.1)] min-w-[280px]"></th>
+                                <th colSpan="2" className="px-4 py-2 text-center text-orange-600 bg-orange-50/30 border-l border-r border-orange-100">Distribution Channels (Amazon)</th>
+                                <th colSpan="2" className="px-4 py-2 text-center text-gray-600 bg-gray-50/50">Velocity & Planning</th>
+                                <th className="px-4 py-2"></th>
                             </tr>
                             {/* Column Headers */}
-                            <tr className="border-b border-gray-200 text-xs font-bold text-gray-500 bg-white">
-                                <th className="px-6 py-4 w-16 text-center">Rank</th>
-                                <ThSortable label="Product Info" columnKey="name" />
+                            <tr className="border-b border-gray-200 text-sm lg:text-base font-bold text-gray-500 bg-white">
+                                <th className="px-4 py-3 w-12 text-center sticky left-0 z-40 bg-white border-r border-gray-100">Rank</th>
+                                <ThSortable label="Product Info" columnKey="name" className="sticky left-12 z-40 bg-white shadow-[4px_0_4px_-2px_rgba(0,0,0,0.1)] min-w-[280px]" />
                                 <ThSortable label="FBA Stock" columnKey="fbaStock" align="center" className="border-l border-gray-100" />
                                 <ThSortable label="Days of Supply" columnKey="daysOfSupply" align="center" className="border-r border-gray-100" />
                                 <ThSortable label="Sales (Today)" columnKey="velocityToday" align="center" />
                                 <ThSortable label="7-Day Avg" columnKey="velocity7d" align="center" className="border-r border-gray-100" />
-                                <th className="px-6 py-4 text-center">Status</th>
+                                <th className="px-4 py-3 text-center">Status</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
@@ -390,22 +427,22 @@ export default function FinishedGoods() {
 
                                 return (
                                     <tr key={p.sku} className="hover:bg-gray-50/80 transition-colors group">
-                                        <td className="px-6 py-4 text-center">
-                                            <span className={cn("w-8 h-8 rounded-full flex items-center justify-center font-black text-xs mx-auto", rankColor)}>
+                                        <td className="px-4 py-2 text-center sticky left-0 z-20 bg-white group-hover:bg-gray-50 border-r border-gray-100">
+                                            <span className={cn("w-6 h-6 rounded-full flex items-center justify-center font-black text-[10px] mx-auto", rankColor)}>
                                                 {idx + 1}
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-4">
-                                                <div className="w-12 h-12 bg-gray-100 rounded-lg border border-gray-200 overflow-hidden shrink-0">
+                                        <td className="px-4 py-2 sticky left-12 z-20 bg-white group-hover:bg-gray-50 shadow-[4px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 bg-gray-100 rounded-lg border border-gray-200 overflow-hidden shrink-0">
                                                     <img src={getDriveDirectLink(p.imageUrl)} className="w-full h-full object-cover" />
                                                 </div>
-                                                <div className="flex flex-col">
-                                                    <span className="font-bold text-gray-900 text-sm">{p.name}</span>
-                                                    <div className="flex items-center gap-2 mt-1">
+                                                <div className="flex flex-col max-w-[200px]">
+                                                    <span className="font-bold text-gray-900 text-sm line-clamp-2" title={p.name}>{p.name}</span>
+                                                    <div className="flex items-center gap-2 mt-0.5">
                                                         <span className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold">{p.sku}</span>
                                                         <a href={`https://www.amazon.com/dp/${p.asin}`} target="_blank" className="flex items-center gap-1 text-[10px] font-bold text-blue-500 hover:underline">
-                                                            <ExternalLink className="w-2 h-2" /> {p.asin}
+                                                            <ExternalLink className="w-2.5 h-2.5" /> {p.asin}
                                                         </a>
                                                     </div>
                                                 </div>
@@ -413,43 +450,43 @@ export default function FinishedGoods() {
                                         </td>
 
                                         {/* FBA Stock */}
-                                        <td className="px-6 py-4 text-center border-l border-gray-50">
+                                        <td className="px-4 py-2 text-center border-l border-gray-50">
                                             <div className="flex flex-col items-center">
                                                 <span className="text-lg font-black text-gray-900">{p.fbaStock.toLocaleString()}</span>
-                                                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Sản Phẩm</span>
+                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Sản Phẩm</span>
                                             </div>
                                         </td>
 
                                         {/* Days of Supply */}
-                                        <td className="px-6 py-4 text-center border-r border-gray-50">
-                                            <div className="flex flex-col items-center gap-1">
-                                                <span className={cn("px-2 py-1 rounded-md text-[10px] font-bold uppercase", supplyBadgeClass)}>
+                                        <td className="px-4 py-2 text-center border-r border-gray-50">
+                                            <div className="flex flex-col items-center gap-0.5">
+                                                <span className={cn("px-1.5 py-0.5 rounded-md text-xs font-bold uppercase", supplyBadgeClass)}>
                                                     {p.daysOfSupply > 365 ? "∞ Ngày" : `${p.daysOfSupply} Ngày`}
                                                 </span>
-                                                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Dự Phòng</span>
+                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Dự Phòng</span>
                                             </div>
                                         </td>
 
                                         {/* Sales Today */}
-                                        <td className="px-6 py-4 text-center">
+                                        <td className="px-4 py-2 text-center">
                                             <div className="flex flex-col items-center">
                                                 <span className="text-lg font-black text-green-600">{p.velocityToday}</span>
-                                                <span className="text-[9px] font-bold text-green-600/70 uppercase tracking-wide">Today</span>
+                                                <span className="text-[10px] font-bold text-green-600/70 uppercase tracking-wide">Today</span>
                                             </div>
                                         </td>
 
                                         {/* 7-Day Avg */}
-                                        <td className="px-6 py-4 text-center border-r border-gray-50">
+                                        <td className="px-4 py-2 text-center border-r border-gray-50">
                                             <div className="flex flex-col items-center">
                                                 <span className="text-lg font-black text-blue-600">{p.velocity7d}</span>
-                                                <span className="text-[9px] font-bold text-blue-600/70 uppercase tracking-wide">Avg/Day</span>
+                                                <span className="text-[10px] font-bold text-blue-600/70 uppercase tracking-wide">Avg/Day</span>
                                             </div>
                                         </td>
 
                                         {/* Status */}
-                                        <td className="px-6 py-4 text-center">
+                                        <td className="px-4 py-2 text-center">
                                             <span className={cn(
-                                                "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wide",
+                                                "px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide",
                                                 isOutOfStock ? "bg-red-100 text-red-600" : "bg-green-100 text-green-600"
                                             )}>
                                                 {isOutOfStock ? "OUT OF STOCK" : "ACTIVE"}

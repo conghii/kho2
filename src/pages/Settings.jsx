@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { Users, AlertCircle, Ruler, Save, Activity, Settings2 } from "lucide-react";
 import { cn } from "../lib/utils";
+import { useStore } from "../lib/store";
 import Status from "./Status";
 
 export default function Settings() {
+    const { fontSize, setFontSize } = useStore();
     const [activeTab, setActiveTab] = useState("USERS");
 
     // Config State
@@ -77,6 +79,33 @@ export default function Settings() {
                                 </button>
                             </div>
                             <p className="text-xs text-gray-400">Dùng để tính chi phí nhân công trong sản xuất (Labor Cost).</p>
+                        </div>
+
+                        <div className="space-y-2 pt-6 border-t border-gray-100">
+                            <label className="text-sm font-bold text-gray-700">Cỡ Chữ Hiển Thị</label>
+                            <div className="grid grid-cols-3 gap-3">
+                                {[
+                                    { label: "Nhỏ (14px)", value: "14px", desc: "Nhiều dữ liệu hơn" },
+                                    { label: "Vừa (16px)", value: "16px", desc: "Mặc định" },
+                                    { label: "Lớn (18px)", value: "18px", desc: "Dễ đọc hơn" },
+                                ].map((option) => (
+                                    <button
+                                        key={option.value}
+                                        onClick={() => setFontSize(option.value)}
+                                        className={cn(
+                                            "flex flex-col items-start p-3 rounded-xl border transition-all text-left",
+                                            fontSize === option.value
+                                                ? "bg-blue-50 border-blue-500 ring-1 ring-blue-500"
+                                                : "bg-white border-gray-200 hover:border-blue-300"
+                                        )}
+                                    >
+                                        <span className={cn("font-bold text-sm", fontSize === option.value ? "text-blue-700" : "text-gray-900")}>
+                                            {option.label}
+                                        </span>
+                                        <span className="text-xs text-gray-500 mt-1">{option.desc}</span>
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -14,11 +14,15 @@ import { useStore } from "./lib/store";
 import { useEffect } from "react";
 
 function App() {
-  const { syncData } = useStore();
+  const { syncData, fontSize } = useStore();
 
   useEffect(() => {
     syncData();
   }, [syncData]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--app-font-size', fontSize);
+  }, [fontSize]);
 
   return (
     <Router>
