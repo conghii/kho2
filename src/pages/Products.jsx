@@ -206,12 +206,19 @@ export default function Products() {
     };
 
     const handleSaveProduct = async () => {
-        if (isEdit) {
-            await updateProduct(modalProduct.sku, modalProduct);
-        } else {
-            await addProduct(modalProduct);
+        const productToSave = { ...modalProduct };
+        setIsModalOpen(false); // Close immediately (Optimistic UI)
+
+        try {
+            if (isEdit) {
+                updateProduct(productToSave.sku, productToSave);
+            } else {
+                addProduct(productToSave);
+            }
+        } catch (err) {
+            console.error("Save failed:", err);
+            alert("Lưu thất bại. Vui lòng thử lại.");
         }
-        setIsModalOpen(false);
     };
 
     const handleDelete = async (sku) => {
@@ -395,7 +402,12 @@ export default function Products() {
             <div className="flex flex-col md:flex-row items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">Bảng Định Mức Sản Xuất (Products)</h1>
-                    <p className="text-gray-500">Quản lý BOM, Giá Vốn & Phân Loại Sản Phẩm</p>
+                    <div className="flex items-center gap-3 mt-1">
+                        <p className="text-gray-500">Quản lý BOM, Giá Vốn & Phân Loại Sản Phẩm</p>
+                        <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md text-[10px] font-black border border-blue-100">
+                            TOTAL: {products.length} SP
+                        </div>
+                    </div>
                 </div>
                 <div className="flex gap-3 w-full md:w-auto">
                     {/* Category Filter */}

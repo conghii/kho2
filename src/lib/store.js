@@ -61,6 +61,7 @@ export const useStore = create((set, get) => ({
             const result = await api.loadInitialData();
             if (result.status === 'success') {
                 const { materials, products, bom, suppliers, purchaseOrders, fbaShipments, salesHistory, logs } = result.data;
+                console.log(`[Store] Loaded Data: Products=${products?.length}, BOM=${bom?.length}, Materials=${materials?.length}`);
 
                 // Merge BOM into products
                 const enrichedProducts = products.map(p => ({
