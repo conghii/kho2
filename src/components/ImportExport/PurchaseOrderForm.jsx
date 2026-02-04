@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useStore } from "../../lib/store";
-import { Save, Plus, Trash2, Sparkles, X, ScrollText, PackageCheck, AlertCircle, Check, ChevronDown, Search, Calendar, ChevronRight } from "lucide-react";
+import { Save, Plus, Trash2, Sparkles, X, ScrollText, PackageCheck, AlertCircle, Check, ChevronDown, Search, Calendar, ChevronRight, Clipboard as ClipboardIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 // --- Custom Item Select Component ---
@@ -189,8 +189,13 @@ const ItemSelect = ({ value, onChange, disabled }) => {
 };
 
 
+import SmartImportModal from "./SmartImportModal";
+
 export default function PurchaseOrderForm({ po, onBack, onSave }) {
     const { suppliers, products, purchaseOrders, inventory } = useStore();
+
+    // Smart Import State
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
     // Helper: Generate Sequential ID
     const generatePOId = () => {
@@ -250,6 +255,10 @@ export default function PurchaseOrderForm({ po, onBack, onSave }) {
         setItems([...items, ...newItems]);
         setShowSmartAdd(false);
         setSmartAddQty(100);
+    };
+
+    const handleSmartImport = (importedItems) => {
+        setItems([...items, ...importedItems]);
     };
 
     // Calculate aggregated supplier for compatibility
@@ -415,6 +424,12 @@ export default function PurchaseOrderForm({ po, onBack, onSave }) {
                             <h3 className="text-xs font-bold text-gray-600 uppercase">Danh Sách Hàng Hóa</h3>
                             {header.status === 'DRAFT' && (
                                 <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setIsImportModalOpen(true)}
+                                        className="flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-white border border-blue-200 px-2 py-1 rounded hover:bg-blue-50 transition-colors shadow-sm"
+                                    >
+                                        <ClipboardIcon className="w-3 h-3" /> Import từ Clipboard
+                                    </button>
                                     <button onClick={() => setShowSmartAdd(true)} className="flex items-center gap-1 text-[10px] font-bold text-purple-600 bg-purple-50 px-2 py-1 rounded hover:bg-purple-100 border border-purple-100">
                                         <Sparkles className="w-3 h-3" /> Thêm Theo Công Thức
                                     </button>
@@ -594,6 +609,13 @@ export default function PurchaseOrderForm({ po, onBack, onSave }) {
                     </div>
                 </div>
             )}
+
+            {/* SMART IMPORT MODAL */}
+            <SmartImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                onImport={handleSmartImport}
+            />
         </div>
     );
 }

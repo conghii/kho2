@@ -177,6 +177,7 @@ export default function InventoryGrid() {
                                 <th className="px-3 py-3 text-center">Vị Trí</th>
                                 <th className="px-3 py-3 text-right">Đơn Giá</th>
                                 <th className="px-3 py-3 text-right">Tổng Giá Trị</th>
+                                <th className="px-3 py-3 text-center">Thiết Kế</th>
                                 <th className="px-3 py-3 text-center">Thao Tác</th>
                             </tr>
                         </thead>
@@ -256,6 +257,22 @@ export default function InventoryGrid() {
                                         <td className="px-3 py-2 text-right">
                                             <span className="text-xs font-bold text-gray-900">{item.totalValue ? `${item.totalValue.toLocaleString()} ₫` : '—'}</span>
                                         </td>
+                                        <td className="px-3 py-2 text-center">
+                                            {item.designLink ? (
+                                                <a
+                                                    href={item.designLink}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="inline-flex p-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors border border-blue-100"
+                                                    title="Mở link thiết kế"
+                                                >
+                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                </a>
+                                            ) : (
+                                                <span className="text-gray-300">—</span>
+                                            )}
+                                        </td>
                                         <td className="px-3 py-2">
                                             <div className="flex items-center justify-center gap-1">
                                                 <button
@@ -317,6 +334,27 @@ export default function InventoryGrid() {
                                     <p className="text-2xl font-black text-green-700">{selectedMaterial.available.toLocaleString()} <span className="text-xs font-bold text-green-400 uppercase">{selectedMaterial.unit}</span></p>
                                 </div>
                             </div>
+
+                            {/* Design Link Section */}
+                            {selectedMaterial.designLink && (
+                                <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2 bg-blue-100 text-blue-600 rounded-lg"><ExternalLink className="w-5 h-5" /></div>
+                                        <div>
+                                            <p className="text-[10px] font-black uppercase text-blue-500">Link Thiết Kế</p>
+                                            <p className="text-xs font-bold text-gray-900 truncate max-w-[200px]">{selectedMaterial.designLink}</p>
+                                        </div>
+                                    </div>
+                                    <a
+                                        href={selectedMaterial.designLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-3 py-1.5 bg-blue-600 text-white text-[10px] font-black uppercase rounded-lg hover:bg-blue-700 transition-all shadow-sm"
+                                    >
+                                        Mở Link
+                                    </a>
+                                </div>
+                            )}
 
                             {/* Manufacturing Reach */}
                             <div>
@@ -513,6 +551,19 @@ function MaterialEditModal({ material, onClose, onSave }) {
                                 placeholder="Vị trí..."
                                 value={form.binLocation}
                                 onChange={e => setForm({ ...form, binLocation: e.target.value })}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest pl-1">Link Thiết Kế</label>
+                        <div className="relative">
+                            <input
+                                type="text"
+                                className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 font-medium text-blue-600 text-sm"
+                                placeholder="Link Drive/Canva..."
+                                value={form.designLink || ""}
+                                onChange={e => setForm({ ...form, designLink: e.target.value })}
                             />
                         </div>
                     </div>

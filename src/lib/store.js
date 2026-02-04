@@ -122,8 +122,32 @@ export const useStore = create((set, get) => ({
     },
 
     // Actions
-    createPO: (po) => {
-        set(state => ({ purchaseOrders: [po, ...state.purchaseOrders] }));
+    createPO: async (po) => {
+        set({ isLoading: true });
+        try {
+            // Map PO data for backend API
+            const poData = {
+                po_id: po.id,
+                supplier_id: po.supplier,
+                total_cost: po.items.reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.orderedQty || 0)), 0),
+                items: po.items.map(item => ({
+                    id: item.materialId,
+                    qty: item.orderedQty,
+                    cost: item.price
+                }))
+            };
+
+            const res = await api.createPurchaseOrder(poData);
+            if (res.status === "success") {
+                set(state => ({ purchaseOrders: [po, ...state.purchaseOrders] }));
+            }
+            return res;
+        } catch (err) {
+            console.error("Create PO Failed:", err);
+            throw err;
+        } finally {
+            set({ isLoading: false });
+        }
     },
 
     updatePO: (id, updates) => {

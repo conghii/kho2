@@ -1,4 +1,4 @@
-export const API_URL = "https://script.google.com/macros/s/AKfycbwZNG2ZTiAEUbWiqazc7ZAKwK-Wfvtvh4ZpxAZwSfn-wiNzYxYVEfx_JQyEb1U0zGEA/exec";
+export const API_URL = "https://script.google.com/macros/s/AKfycby8CmZmE0IvyEa45b9qQXUG2lwQUfbpyvDwi_n5soRrsYf335-iAtNDolDXS2Mqmhnk/exec";
 
 /**
  * Helper to post data to Google Apps Script Web App
@@ -37,6 +37,10 @@ const postToSheet = async (action, payload = {}) => {
  */
 export const loadInitialData = async () => {
     return await postToSheet("GET_INIT_DATA");
+};
+
+export const triggerSetupDatabase = async () => {
+    return await postToSheet("SETUP_DATABASE");
 };
 
 /**

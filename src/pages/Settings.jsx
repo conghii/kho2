@@ -3,10 +3,13 @@ import { Users, AlertCircle, Ruler, Save, Activity, Settings2 } from "lucide-rea
 import { cn } from "../lib/utils";
 import { useStore } from "../lib/store";
 import Status from "./Status";
+import { triggerSetupDatabase } from "../services/api";
+import { FolderUp, Loader2 } from "lucide-react";
 
 export default function Settings() {
     const { fontSize, setFontSize } = useStore();
     const [activeTab, setActiveTab] = useState("USERS");
+    const [isSyncing, setIsSyncing] = useState(false);
 
     // Config State
     const [hourlyWage, setHourlyWage] = useState(() => {
@@ -16,6 +19,22 @@ export default function Settings() {
     const handleSaveConfig = () => {
         localStorage.setItem("SETTINGS_HOURLY_WAGE", hourlyWage);
         alert("Đã lưu cấu hình thành công!");
+    };
+
+    const handleSyncSchema = async () => {
+        setIsSyncing(true);
+        try {
+            const res = await triggerSetupDatabase();
+            if (res.status === 'success') {
+                alert("Đã đồng bộ cấu trúc Sheet thành công! Toàn bộ các cột mới (như Link Thiết Kế) đã được thêm.");
+            } else {
+                alert("Lỗi đồng bộ: " + res.message);
+            }
+        } catch (err) {
+            alert("Lỗi kết nối API: " + err.message);
+        } finally {
+            setIsSyncing(false);
+        }
     };
 
     const TABS = [
@@ -106,6 +125,27 @@ export default function Settings() {
                                     </button>
                                 ))}
                             </div>
+                        </div>
+                        <div className="space-y-4 pt-6 border-t border-gray-100">
+                            <div>
+                                <label className="text-sm font-bold text-gray-700">Đồng Bộ Hệ Thống</label>
+                                <p className="text-xs text-gray-400 mt-1">Cập nhật cấu trúc bảng tính Google Sheets (Thêm các cột mới nếu thiếu).</p>
+                            </div>
+                            <button
+                                onClick={handleSyncSchema}
+                                disabled={isSyncing}
+                                className="w-full py-3 bg-gray-50 text-blue-600 border border-blue-200 font-black uppercase tracking-widest text-xs rounded-xl hover:bg-blue-50 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                            >
+                                {isSyncing ? (
+                                    <>
+                                        <Loader2 className="w-4 h-4 animate-spin" /> Đang Xử Lý...
+                                    </>
+                                ) : (
+                                    <>
+                                        <FolderUp className="w-4 h-4" /> Đồng Bộ Cấu Trúc Sheet
+                                    </>
+                                )}
+                            </button>
                         </div>
                     </div>
                 </div>

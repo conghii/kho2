@@ -19,7 +19,7 @@ const SHEETS = {
 };
 
 const HEADERS = {
-    MATERIALS: ["ID", "Tên", "Loại", "Ảnh", "Đơn_vị", "Tồn_Thực", "Đang_Về", "Giá_TB", "NCC_ID", "Định_Mức_Min"],
+    MATERIALS: ["ID", "Tên", "Loại", "Ảnh", "Đơn_vị", "Tồn_Thực", "Đang_Về", "Giá_TB", "NCC_ID", "Định_Mức_Min", "Link_Thiết_Kế"],
     PRODUCTS: ["SKU", "ASIN", "Tên", "Ảnh", "Tồn_Kho", "Tồn_FBA", "Bán_7_Ngày", "Loại", "Cập_Nhật_Sales", "Chi_Phí_Nhân_Công", "Chi_Phí_Đóng_Gói", "Chi_Phí_Vận_Chuyển"],
     BOM: ["SKU_SP", "ID_Vật_Tư", "SL_Cần"],
     LOGS: ["Thời_Gian", "Mã_GD", "Loại_Hành_Động", "Người_Dùng", "ID_Đối_Tượng", "Thay_Đổi", "Ghi_Chú"],
@@ -44,7 +44,8 @@ const FIELD_MAPS = {
         incoming: "Đang_Về",
         cost: "Giá_TB",
         supplierId: "NCC_ID",
-        minStock: "Định_Mức_Min"
+        minStock: "Định_Mức_Min",
+        designLink: "Link_Thiết_Kế"
     },
     PRODUCTS: {
         sku: "SKU",
@@ -106,13 +107,24 @@ function setupDatabase() {
             // Format Header
             sheet.getRange(1, 1, 1, HEADERS[key].length).setFontWeight("bold").setBackground("#f3f4f6");
         } else {
-            // Optional: Update headers if needed, but safe to skip to preserve data
-            // check if empty
+            // Better Header Sync
+            const lastCol = sheet.getLastColumn();
+            const currentHeaders = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+            const targetHeaders = HEADERS[key];
+
+            targetHeaders.forEach(target => {
+                if (currentHeaders.indexOf(target) === -1) {
+                    sheet.getRange(1, sheet.getLastColumn() + 1).setValue(target)
+                        .setFontWeight("bold").setBackground("#f3f4f6");
+                }
+            });
+
             if (sheet.getLastRow() === 0) {
-                sheet.appendRow(HEADERS[key]);
+                sheet.appendRow(targetHeaders);
             }
         }
     });
+    return { status: "success", message: "Database schema synchronized" };
 }
 
 function doGet(e) {
@@ -152,6 +164,9 @@ function handleRequest(e) {
             switch (action) {
                 case "GET_INIT_DATA":
                     result = getInitData();
+                    break;
+                case "SETUP_DATABASE":
+                    result = setupDatabase();
                     break;
                 case "GET_HISTORY":
                     result = getHistory(params.limit);

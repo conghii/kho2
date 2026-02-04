@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { X, Package, Hash, Layers, Archive, Ruler, DollarSign, AlertCircle, Truck, Upload, Loader2 } from "lucide-react";
+import { X, Package, Hash, Layers, Archive, Ruler, DollarSign, AlertCircle, Truck, Upload, Loader2, ExternalLink } from "lucide-react";
 import { uploadImage } from "../../services/api";
 import { getDriveDirectLink } from "../../lib/utils";
 
@@ -14,6 +14,7 @@ export default function AddMaterialModal({ onClose, onAdd }) {
         minStock: 100,
         cost: 0,
         imageUrl: "",
+        designLink: "",
         binLocation: ""
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -243,6 +244,19 @@ export default function AddMaterialModal({ onClose, onAdd }) {
                                     </div>
                                 )}
                             </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest pl-1 flex items-center gap-2">
+                                <ExternalLink className="w-3 h-3 text-blue-500" /> Link Thiết Kế (Drive/Dropbox/Canva)
+                            </label>
+                            <input
+                                type="text"
+                                className="w-full px-5 py-3.5 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 text-sm font-medium text-blue-600 transition-all placeholder:font-normal placeholder:text-gray-300"
+                                placeholder="Dán link thiết kế tại đây..."
+                                value={formData.designLink}
+                                onChange={e => setFormData({ ...formData, designLink: e.target.value })}
+                            />
                         </div>
                     </div>
 
