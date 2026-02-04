@@ -9,6 +9,7 @@ import Suppliers from "./pages/Suppliers";
 import ImportExport from "./pages/ImportExport";
 import Settings from "./pages/Settings";
 import TransactionLogs from "./pages/TransactionLogs";
+import Status from "./pages/Status";
 import { useStore } from "./lib/store";
 import { useEffect } from "react";
 
@@ -32,6 +33,7 @@ function App() {
           <Route path="/import-export" element={<ImportExport />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/logs" element={<TransactionLogs />} />
+          <Route path="/status" element={<Status />} />
         </Routes>
       </Layout>
     </Router>

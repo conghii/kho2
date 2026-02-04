@@ -11,20 +11,25 @@ const SHEETS = {
     FBA_SHIPMENTS: "FBA_SHIPMENTS",
     SUPPLIERS: "SUPPLIERS",
     SUPPLIERS: "SUPPLIERS",
+    SUPPLIERS: "SUPPLIERS",
     SALES_HISTORY: "SALES_HISTORY",
-    UPLOAD_LOGS: "UPLOAD_LOGS"
+    UPLOAD_LOGS: "UPLOAD_LOGS",
+    AMAZON_SALES_HISTORY: "AMAZON_SALES_HISTORY",
+    MARKETING_SPEND: "MARKETING_SPEND"
 };
 
 const HEADERS = {
     MATERIALS: ["ID", "Tên", "Loại", "Ảnh", "Đơn_vị", "Tồn_Thực", "Đang_Về", "Giá_TB", "NCC_ID", "Định_Mức_Min"],
-    PRODUCTS: ["SKU", "ASIN", "Tên", "Ảnh", "Tồn_Kho", "Tồn_FBA", "Bán_7_Ngày", "Loại", "Cập_Nhật_Sales"],
+    PRODUCTS: ["SKU", "ASIN", "Tên", "Ảnh", "Tồn_Kho", "Tồn_FBA", "Bán_7_Ngày", "Loại", "Cập_Nhật_Sales", "Chi_Phí_Nhân_Công", "Chi_Phí_Đóng_Gói", "Chi_Phí_Vận_Chuyển"],
     BOM: ["SKU_SP", "ID_Vật_Tư", "SL_Cần"],
     LOGS: ["Thời_Gian", "Mã_GD", "Loại_Hành_Động", "Người_Dùng", "ID_Đối_Tượng", "Thay_Đổi", "Ghi_Chú"],
     PURCHASE_ORDERS: ["Mã_PO", "NCC_ID", "Ngày_Tạo", "Trạng_Thái", "Tổng_Tiền", "Chi_Tiết_JSON"],
     FBA_SHIPMENTS: ["Mã_Lô", "Kho_Đích", "Trạng_Thái", "Tổng_Sl", "Tracking", "Chi_Tiết_JSON"],
     SUPPLIERS: ["ID", "Tên", "Liên_Hệ"],
     SALES_HISTORY: ["Ngày", "ASIN", "SKU", "Số_Lượng", "Ghi_Chú", "Batch_ID"],
-    UPLOAD_LOGS: ["Batch_ID", "File_Name", "Time", "Total_Rows", "Status"]
+    UPLOAD_LOGS: ["Batch_ID", "File_Name", "Time", "Total_Rows", "Status"],
+    AMAZON_SALES_HISTORY: ["Date", "ASIN", "SKU", "Units_Sold", "Gross_Revenue", "Upload_Timestamp"],
+    MARKETING_SPEND: ["Date", "Amount", "Campaign_Type", "Note", "Timestamp"]
 };
 
 // Internal Key -> Sheet Header Mapping
@@ -50,7 +55,10 @@ const FIELD_MAPS = {
         fbaStock: "Tồn_FBA",
         velocity: "Bán_7_Ngày",
         lastSalesUpdate: "Cập_Nhật_Sales",
-        category: "Loại"
+        category: "Loại",
+        costLabor: "Chi_Phí_Nhân_Công",
+        costPackaging: "Chi_Phí_Đóng_Gói",
+        costInbound: "Chi_Phí_Vận_Chuyển"
     },
     BOM: {
         productSku: "SKU_SP",
@@ -68,6 +76,21 @@ const FIELD_MAPS = {
         sku: "SKU",
         qty: "Số_Lượng",
         note: "Ghi_Chú"
+    },
+    AMAZON_SALES_HISTORY: {
+        date: "Date",
+        asin: "ASIN",
+        sku: "SKU",
+        units: "Units_Sold",
+        revenue: "Gross_Revenue",
+        timestamp: "Upload_Timestamp"
+    },
+    MARKETING_SPEND: {
+        date: "Date",
+        amount: "Amount",
+        type: "Campaign_Type",
+        note: "Note",
+        timestamp: "Timestamp"
     }
 };
 
@@ -199,10 +222,19 @@ function handleRequest(e) {
                 case "CLEANUP_JLPP_DATA":
                     result = cleanupJlppData();
                     break;
+                case "UPLOAD_AMAZON_CSV":
+                    result = uploadAmazonCsv(params);
+                    break;
+                case "GET_FINANCIAL_REPORT":
+                    result = getFinancialReport(params);
+                    break;
+                case "RECORD_MARKETING_SPEND":
+                    result = recordMarketingSpend(params);
+                    break;
                 default:
                     result = {
                         status: "error",
-                        message: "Invalid Action",
+                        message: "Invalid Action: " + action + " (Params: " + JSON.stringify(params).substring(0, 50) + "...)",
                         received: params
                     };
             }
@@ -730,6 +762,169 @@ function updateProductBOM(payload) {
     return { status: "success", message: "BOM Updated for " + payload.sku };
 }
 
+/**
+ * Handle persistent Amazon CSV Upload
+ * Dedups by Date Range and Appends new data
+ */
+function uploadAmazonCsv(payload) {
+    // payload: { data: [{ date, asin, sku, units, sales }] }
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const historySheet = ss.getSheetByName(SHEETS.AMAZON_SALES_HISTORY);
+
+    // Check initialization
+    if (!historySheet) return { status: "error", message: "History Sheet not found. Run setupDatabase." };
+
+    const incData = payload.data;
+    if (!incData || incData.length === 0) return { status: "error", message: "No data provided" };
+
+    // 1. Determine Date Range of Upload
+    // Assumes input date format is ISO YYYY-MM-DD or standard parseable string
+    const dates = incData.map(d => new Date(d.date).getTime());
+    const minDate = Math.min(...dates);
+    const maxDate = Math.max(...dates);
+
+    // 2. Read Existing Data
+    const range = historySheet.getDataRange();
+    const values = range.getValues();
+    const headers = values[0];
+    const dateIdx = headers.indexOf(FIELD_MAPS.AMAZON_SALES_HISTORY.date);
+
+    // 3. Filter Logic (Keep rows OUTSIDE the upload range)
+    // Using simple timestamp comparison assuming YYYY-MM-DD strings in sheet can be parsed
+    let keptRows = [];
+
+    // Skip header row 0
+    for (let i = 1; i < values.length; i++) {
+        const rowDate = new Date(values[i][dateIdx]).getTime();
+        // If rowDate is valid and OUTSIDE the range [min, max], keep it
+        // Buffer: strictly less than min or strictly greater than max
+        if (rowDate < minDate || rowDate > maxDate) {
+            keptRows.push(values[i]);
+        }
+    }
+
+    // 4. Prepare New Rows
+    const now = new Date().toISOString();
+    const newRows = incData.map(item => [
+        item.date,
+        item.asin,
+        item.sku,
+        item.units,
+        item.sales,
+        now
+    ]);
+
+    // 5. Write Back (Atomic Update)
+    // Clear everything after header
+    if (historySheet.getLastRow() > 1) {
+        historySheet.getRange(2, 1, historySheet.getLastRow() - 1, historySheet.getLastColumn()).clearContent();
+    }
+
+    // Combine Kept + New
+    const finalData = [...keptRows, ...newRows];
+
+    // Sort by Date (Optional but good for reading)
+    finalData.sort((a, b) => new Date(a[0]) - new Date(b[0]));
+
+    if (finalData.length > 0) {
+        historySheet.getRange(2, 1, finalData.length, headers.length).setValues(finalData);
+    }
+
+    return {
+        status: "success",
+        message: `Synced ${newRows.length} rows. Range: ${new Date(minDate).toDateString()} - ${new Date(maxDate).toDateString()}`
+    };
+}
+
+/**
+ * Generate Financial Report from History + Product Costs
+ */
+function getFinancialReport(payload) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const historySheet = ss.getSheetByName(SHEETS.AMAZON_SALES_HISTORY);
+    const productSheet = ss.getSheetByName(SHEETS.PRODUCTS);
+    const marketSheet = ss.getSheetByName(SHEETS.MARKETING_SPEND);
+
+    const start = new Date(payload.startDate).getTime();
+    const end = new Date(payload.endDate).getTime();
+
+    // 1. Get Product Costs (ASIN -> Cost)
+    const prodData = getSheetData(productSheet, FIELD_MAPS.PRODUCTS);
+    const productMap = {};
+    prodData.forEach(p => {
+        if (p.asin) productMap[String(p.asin).trim()] = { cost: p.unitCost || 0, name: p.name };
+    });
+
+    // 2. Get Sales History
+    const salesData = getSheetData(historySheet, FIELD_MAPS.AMAZON_SALES_HISTORY);
+
+    // 3. Get Marketing Spend
+    const marketData = getSheetData(marketSheet, FIELD_MAPS.MARKETING_SPEND);
+
+    // 4. Aggregate
+    let aggregated = {};
+
+    // Helper: Ensure YYYY-MM-DD key
+    const getDateKey = (d) => {
+        const date = new Date(d);
+        return date.toISOString().split('T')[0];
+    };
+
+    // Process Sales
+    salesData.forEach(row => {
+        const d = new Date(row.date);
+        const t = d.getTime();
+
+        if (t >= start && t <= end) {
+            const dateKey = getDateKey(row.date);
+            if (!aggregated[dateKey]) {
+                aggregated[dateKey] = { date: dateKey, sales: 0, units: 0, cogs: 0, profit: 0, fees: 0, adSpend: 0 };
+            }
+
+            const sales = Number(row.revenue) || 0;
+            const units = Number(row.units) || 0;
+            const asin = String(row.asin).trim();
+            const costPerUnit = productMap[asin] ? productMap[asin].cost : 0;
+
+            // Fees
+            const referralFee = sales * 0.15;
+            const unitPrice = units > 0 ? (sales / units) : 0;
+            const fbaFee = units * (unitPrice < 10 ? 3.22 : 5.40);
+
+            const cogs = units * costPerUnit;
+            const grossProfit = sales - cogs - referralFee - fbaFee;
+
+            aggregated[dateKey].sales += sales;
+            aggregated[dateKey].units += units;
+            aggregated[dateKey].cogs += cogs;
+            aggregated[dateKey].fees += (referralFee + fbaFee);
+            aggregated[dateKey].profit += grossProfit;
+        }
+    });
+
+    // Process Marketing Spend
+    marketData.forEach(m => {
+        const d = new Date(m.date);
+        const t = d.getTime();
+        if (t >= start && t <= end) {
+            const dateKey = getDateKey(m.date);
+            const amount = Number(m.amount) || 0;
+
+            if (!aggregated[dateKey]) {
+                aggregated[dateKey] = { date: dateKey, sales: 0, units: 0, cogs: 0, profit: 0, fees: 0, adSpend: 0 };
+            }
+
+            aggregated[dateKey].adSpend += amount;
+            aggregated[dateKey].profit -= amount;
+        }
+    });
+
+    return {
+        status: "success",
+        data: Object.values(aggregated).sort((a, b) => new Date(a.date) - new Date(b.date))
+    };
+}
+
 
 // --- UTILS ---
 
@@ -1197,7 +1392,7 @@ function batchProduce(payload) {
         stockRange.setValue(currentStock - totalNeeds[matId]);
     }
 
-    // 5. EXECUTE: Add Product Stock (ONLY for FINISHED)
+    // 5. EXECUTE: Add Product Stock (ONLY for FINISHED) & Update Labor Cost
     let processedCount = 0;
     const timestamp = new Date().toISOString();
     const txnId = "BATCH-" + Date.now();
@@ -1207,14 +1402,27 @@ function batchProduce(payload) {
         // Status: 'FINISHED' or 'WIP'
         const isFinished = item.status === 'FINISHED';
         const qty = Number(item.qty);
+        const laborCost = Number(item.laborCost || 0);
 
         // Update Product Stock if Finished
         if (isFinished) {
             const prodRow = prodIdMap[item.sku];
             if (prodRow) {
+                // Stock Update
                 const prodStockRange = prodSheet.getRange(prodRow, getColIndex(prodSheet, FIELD_MAPS.PRODUCTS.localStock));
                 const currentProd = Number(prodStockRange.getValue());
                 prodStockRange.setValue(currentProd + qty);
+
+                // Labor Cost Update (Unit Cost)
+                if (laborCost > 0 && qty > 0) {
+                    const unitLabor = laborCost / qty;
+                    const laborCol = getColIndex(prodSheet, FIELD_MAPS.PRODUCTS.costLabor);
+                    if (laborCol !== -1) {
+                        // We update the Master Data with the latest batch's labor cost
+                        // Or should we average it? Usually simple rewrite is accepted for tracking latest cost.
+                        prodSheet.getRange(prodRow, laborCol).setValue(unitLabor);
+                    }
+                }
             }
         }
 
@@ -1226,7 +1434,7 @@ function batchProduce(payload) {
             item.worker || "Unknown",
             item.sku,
             qty,
-            `${isFinished ? 'Finished' : 'WIP (Materials Deducted)'}. Defect: ${item.defectQty || 0}`
+            `${isFinished ? 'Finished' : 'WIP (Materials Deducted)'}. Defect: ${item.defectQty || 0}. Labor: ${laborCost}`
         ]);
         processedCount++;
     });
@@ -1248,7 +1456,7 @@ function batchProduce(payload) {
 
     return {
         status: "success",
-        message: `Processed batch of ${processedCount} items. Inventory updated.`,
+        message: `Processed batch of ${processedCount} items. Inventory & Labor Cost updated.`,
         txnId
     };
 }
@@ -1299,4 +1507,65 @@ function finishWip(payload) {
         status: "success",
         message: `Finished ${qty} units of ${sku}. Stock updated.`
     };
+}
+
+/**
+ * Record Marketing Spend (Ad Cost)
+ * Upsert by Date (if date exists, update amount).
+ */
+function recordMarketingSpend(payload) {
+    // payload: { date: "YYYY-MM-DD", amount: 123.45, type: "SP/SB", note: "" }
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(SHEETS.MARKETING_SPEND);
+
+    if (!sheet) return { status: "error", message: "Initial Setup Required (Run setupDatabase)" };
+
+    const dateStr = payload.date;
+    const amount = Number(payload.amount);
+
+    if (!dateStr || isNaN(amount)) return { status: "error", message: "Invalid Data" };
+
+    // 1. Check if date already exists
+    const data = sheet.getDataRange().getValues(); // Header + Data
+    const dateCol = getColIndex(sheet, "Date");
+
+    let rowToUpdate = -1;
+
+    // Iterate from row 1 (exclude header)
+    for (let i = 1; i < data.length; i++) {
+        const rowDate = new Date(data[i][dateCol - 1]); // index in array is col-1
+        // Simple string comparison for standard YYYY-MM-DD
+        const inputDate = new Date(dateStr);
+
+        if (rowDate.toISOString().split("T")[0] === inputDate.toISOString().split("T")[0]) {
+            rowToUpdate = i + 1; // 1-based index
+            break;
+        }
+    }
+
+    const now = new Date().toISOString();
+
+    if (rowToUpdate !== -1) {
+        // UPDATE existing
+        const amountCol = getColIndex(sheet, "Amount");
+        const noteCol = getColIndex(sheet, "Note");
+        const tsCol = getColIndex(sheet, "Timestamp");
+
+        sheet.getRange(rowToUpdate, amountCol).setValue(amount);
+        sheet.getRange(rowToUpdate, noteCol).setValue(payload.note || "");
+        sheet.getRange(rowToUpdate, tsCol).setValue(now);
+
+        return { status: "success", message: `Updated ad spend for ${dateStr}` };
+
+    } else {
+        // APPEND new
+        sheet.appendRow([
+            dateStr,
+            amount,
+            payload.type || "General",
+            payload.note || "",
+            now
+        ]);
+        return { status: "success", message: `Recorded ad spend for ${dateStr}` };
+    }
 }

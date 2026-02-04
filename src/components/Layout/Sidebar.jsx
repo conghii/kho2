@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, Layers, Package, Users, FolderOpen, ShoppingCart, Truck, Settings, FileText, ClipboardList } from "lucide-react";
+import { LayoutDashboard, Layers, Package, Users, FolderOpen, ShoppingCart, Truck, Settings, FileText, ClipboardList, Activity } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 const NAV_GROUPS = [
@@ -30,7 +30,8 @@ const NAV_GROUPS = [
         title: "HỆ THỐNG",
         items: [
             { path: "/logs", label: "Lịch sử kho", icon: ClipboardList },
-            { path: "/settings", label: "Cài đặt", icon: Settings }
+            { path: "/settings", label: "Cài đặt", icon: Settings },
+
         ]
     }
 ];

@@ -1,28 +1,43 @@
-import { useState } from "react";
-import { Users, AlertCircle, Ruler, Save } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Users, AlertCircle, Ruler, Save, Activity, Settings2 } from "lucide-react";
 import { cn } from "../lib/utils";
+import Status from "./Status";
 
 export default function Settings() {
     const [activeTab, setActiveTab] = useState("USERS");
+
+    // Config State
+    const [hourlyWage, setHourlyWage] = useState(() => {
+        return localStorage.getItem("SETTINGS_HOURLY_WAGE") || "25000";
+    });
+
+    const handleSaveConfig = () => {
+        localStorage.setItem("SETTINGS_HOURLY_WAGE", hourlyWage);
+        alert("Đã lưu cấu hình thành công!");
+    };
+
+    const TABS = [
+        { id: "USERS", label: "Người Dùng", icon: Users },
+        { id: "REASONS", label: "Lý Do Hủy/Xuất", icon: AlertCircle },
+        { id: "UNITS", label: "Đơn Vị Tính", icon: Ruler },
+        { id: "CONFIG", label: "Cấu Hình Chung", icon: Settings2 },
+        { id: "STATUS", label: "Tình Trạng (Health)", icon: Activity },
+    ];
 
     return (
         <div className="space-y-6">
             <div>
                 <h1 className="text-2xl font-bold text-gray-900">Cài Đặt Hệ Thống</h1>
-                <p className="text-gray-500">Quản lý người dùng, lý do xuất kho và đơn vị tính.</p>
+                <p className="text-gray-500">Quản lý người dùng, cấu hình và xem tình trạng hệ thống.</p>
             </div>
 
-            <div className="flex bg-gray-100 p-1 rounded-xl w-fit">
-                {[
-                    { id: "USERS", label: "Người Dùng", icon: Users },
-                    { id: "REASONS", label: "Lý Do Hủy/Xuất", icon: AlertCircle },
-                    { id: "UNITS", label: "Đơn Vị Tính", icon: Ruler },
-                ].map(tab => (
+            <div className="flex bg-gray-100 p-1 rounded-xl w-fit overflow-x-auto max-w-full">
+                {TABS.map(tab => (
                     <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
                         className={cn(
-                            "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all",
+                            "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all whitespace-nowrap",
                             activeTab === tab.id ? "bg-white shadow-sm text-blue-700" : "text-gray-500 hover:text-gray-800"
                         )}
                     >
@@ -32,29 +47,64 @@ export default function Settings() {
                 ))}
             </div>
 
-            <div className="bg-white rounded-xl border border-gray-200 min-h-[400px] p-8 flex flex-col items-center justify-center text-gray-400">
-                {activeTab === 'USERS' && (
-                    <div className="text-center">
-                        <Users className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                        <h3 className="text-lg font-bold text-gray-800">Quản lý Nhân Viên</h3>
-                        <p className="max-w-md mx-auto mt-2">Tính năng này đang được phát triển. Bạn sẽ có thể thêm, xóa, và phân quyền cho nhân viên tại đây.</p>
+            {/* CONTENT AREA */}
+            {activeTab === 'STATUS' ? (
+                <div className="animate-in fade-in duration-300">
+                    <Status />
+                </div>
+            ) : activeTab === 'CONFIG' ? (
+                <div className="bg-white rounded-xl border border-gray-200 p-8 animate-in fade-in duration-300 max-w-2xl">
+                    <h3 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+                        <Settings2 className="w-5 h-5 text-blue-600" /> Cấu Hình Chung
+                    </h3>
+
+                    <div className="space-y-6">
+                        <div className="space-y-2">
+                            <label className="text-sm font-bold text-gray-700">Mức Lương Trung Bình (VND/Giờ)</label>
+                            <div className="flex gap-4">
+                                <input
+                                    type="number"
+                                    className="flex-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    value={hourlyWage}
+                                    onChange={(e) => setHourlyWage(e.target.value)}
+                                    placeholder="Ví dụ: 25000"
+                                />
+                                <button
+                                    onClick={handleSaveConfig}
+                                    className="px-6 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex items-center gap-2"
+                                >
+                                    <Save className="w-4 h-4" /> Lưu
+                                </button>
+                            </div>
+                            <p className="text-xs text-gray-400">Dùng để tính chi phí nhân công trong sản xuất (Labor Cost).</p>
+                        </div>
                     </div>
-                )}
-                {activeTab === 'REASONS' && (
-                    <div className="text-center">
-                        <AlertCircle className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                        <h3 className="text-lg font-bold text-gray-800">Lý Do Xuất Hủy</h3>
-                        <p className="max-w-md mx-auto mt-2">Quản lý các mã lý do (Reason Codes) để sử dụng trong QC và Xuất kho.</p>
-                    </div>
-                )}
-                {activeTab === 'UNITS' && (
-                    <div className="text-center">
-                        <Ruler className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                        <h3 className="text-lg font-bold text-gray-800">Đơn Vị Tính</h3>
-                        <p className="max-w-md mx-auto mt-2">Cấu hình các đơn vị đo lường cho hệ thống (kg, g, cái, bộ, ...).</p>
-                    </div>
-                )}
-            </div>
+                </div>
+            ) : (
+                <div className="bg-white rounded-xl border border-gray-200 min-h-[400px] p-8 flex flex-col items-center justify-center text-gray-400 animate-in fade-in duration-300">
+                    {activeTab === 'USERS' && (
+                        <div className="text-center">
+                            <Users className="w-16 h-16 mx-auto mb-4 opacity-20" />
+                            <h3 className="text-lg font-bold text-gray-800">Quản lý Nhân Viên</h3>
+                            <p className="max-w-md mx-auto mt-2">Tính năng này đang được phát triển. Bạn sẽ có thể thêm, xóa, và phân quyền cho nhân viên tại đây.</p>
+                        </div>
+                    )}
+                    {activeTab === 'REASONS' && (
+                        <div className="text-center">
+                            <AlertCircle className="w-16 h-16 mx-auto mb-4 opacity-20" />
+                            <h3 className="text-lg font-bold text-gray-800">Lý Do Xuất Hủy</h3>
+                            <p className="max-w-md mx-auto mt-2">Quản lý các mã lý do (Reason Codes) để sử dụng trong QC và Xuất kho.</p>
+                        </div>
+                    )}
+                    {activeTab === 'UNITS' && (
+                        <div className="text-center">
+                            <Ruler className="w-16 h-16 mx-auto mb-4 opacity-20" />
+                            <h3 className="text-lg font-bold text-gray-800">Đơn Vị Tính</h3>
+                            <p className="max-w-md mx-auto mt-2">Cấu hình các đơn vị đo lường cho hệ thống (kg, g, cái, bộ, ...).</p>
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

@@ -1,4 +1,4 @@
-export const API_URL = "https://script.google.com/macros/s/AKfycbyvMfTOsqwdky-IcAithzS1f35a5w3OYlN2sUoVNvw_zOIo57QYbPVxJMkWtF5dCgdu/exec";
+export const API_URL = "https://script.google.com/macros/s/AKfycbwZNG2ZTiAEUbWiqazc7ZAKwK-Wfvtvh4ZpxAZwSfn-wiNzYxYVEfx_JQyEb1U0zGEA/exec";
 
 /**
  * Helper to post data to Google Apps Script Web App
@@ -126,3 +126,9 @@ export const revertUpload = (batchId) => postToSheet("REVERT_UPLOAD", { batchId 
 export const addSupplier = (supplier) => postToSheet("ADD_SUPPLIER", supplier);
 export const batchProduce = (items, waste) => postToSheet("BATCH_PRODUCE", { items, waste });
 export const finishWip = (logId, sku, qty, worker) => postToSheet("FINISH_WIP", { logId, sku, qty, worker });
+
+// AMAZON SALES HISTORY & BI
+export const uploadAmazonCsv = (data) => postToSheet("UPLOAD_AMAZON_CSV", { data });
+export const getFinancialReport = (startDate, endDate) => postToSheet("GET_FINANCIAL_REPORT", { startDate, endDate });
+export const recordMarketingSpend = (date, amount) => postToSheet("RECORD_MARKETING_SPEND", { date, amount });
+

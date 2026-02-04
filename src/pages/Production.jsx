@@ -20,12 +20,11 @@ export default function Production() {
     const [selectedSku, setSelectedSku] = useState("");
     const [quantity, setQuantity] = useState(0);
     const [defectQty, setDefectQty] = useState(0);
-    const [status, setStatus] = useState("FINISHED"); // 'FINISHED' | 'WIP'
-    const [worker, setWorker] = useState("Staff User");
+    const [status, setStatus] = useState('FINISHED'); // 'FINISHED' | 'WIP'
 
-    const selectedProduct = useMemo(() => products.find(p => p.sku === selectedSku), [selectedSku, products]);
+    // Helpers
+    const selectedProduct = useMemo(() => products.find(p => p.sku === selectedSku), [products, selectedSku]);
 
-    // Add to Queue
     const handleAddToQueue = () => {
         if (!selectedProduct || quantity <= 0) return;
 
@@ -35,46 +34,41 @@ export default function Production() {
             name: selectedProduct.name,
             qty: quantity,
             defectQty: defectQty,
-            status: status, // FINISHED or WIP
-            worker: worker,
-            // Calculate materials needed specifically for this item (for reference)
-            materials: selectedProduct.recipe.map(r => ({
-                id: r.materialId,
-                qty: r.quantity * (quantity + defectQty)
-            }))
+            status: status
         };
 
-        setQueue(prev => [...prev, newItem]);
+        setQueue([...queue, newItem]);
 
         // Reset Form
         setQuantity(0);
         setDefectQty(0);
-        setStatus("FINISHED");
+        setStatus('FINISHED');
     };
 
     const handleRemoveFromQueue = (id) => {
-        setQueue(prev => prev.filter(i => i.id !== id));
+        setQueue(queue.filter(i => i.id !== id));
     };
 
-    // Confirm Batch
     const handleConfirmBatch = async () => {
         if (queue.length === 0 && Object.keys(extraWaste).length === 0) return;
 
         setIsSubmitting(true);
         try {
-            // Prepare Waste Payload (Filter out 0 or undefined)
-            const wastePayload = Object.entries(extraWaste)
-                .filter(([id, qty]) => id && id !== 'undefined' && Number(qty) > 0)
-                .map(([id, qty]) => ({ materialId: id, qty: Number(qty) }));
+            // Convert extraWaste to array
+            const wasteArray = Object.keys(extraWaste).map(mid => ({
+                materialId: mid,
+                qty: extraWaste[mid]
+            })).filter(w => w.qty > 0);
 
-            const res = await commitProductionBatch(queue, wastePayload);
+            const res = await commitProductionBatch(queue, wasteArray);
+
             if (res.status === 'success') {
-                setSuccessMsg(`✅ Batch Confirmed! Processed ${queue.length} items.`);
-                setQueue([]); // Clear queue
-                setExtraWaste({}); // Clear waste
+                setSuccessMsg(`✅ Batch Confirmed: ${res.txnId}`);
+                setQueue([]);
+                setExtraWaste({});
                 setTimeout(() => setSuccessMsg(""), 3000);
             } else {
-                alert(res.message);
+                alert("Error: " + res.message);
             }
         } catch (err) {
             console.error(err);
@@ -86,7 +80,7 @@ export default function Production() {
 
     // Aggregate Materials for Queue + Current Input
     const aggregateMaterials = useMemo(() => {
-        const totals = {}; // { matId: { name, unit, required, stock, waste } }
+        const totals = {}; // {matId: {name, unit, required, stock, waste} }
 
         // Helper to add to totals
         const addToTotals = (sku, qty) => {
@@ -156,7 +150,8 @@ export default function Production() {
 
         setIsSubmitting(true);
         try {
-            const res = await finishWip(log.id, log.targetId, log.change, worker);
+            const marker = logs[0]?.user || "Unknown"; // Basic user tracking
+            const res = await finishWip(log.id, log.targetId, log.change, marker);
             if (res.status === 'success') {
                 setSuccessMsg(`✅ Finished WIP: ${log.targetId}`);
                 setTimeout(() => setSuccessMsg(""), 3000);
@@ -548,7 +543,7 @@ function ProductSelect({ products, value, onChange }) {
                             onError={(e) => { e.target.style.display = 'none'; }}
                         />
                     )}
-                    <span className={cn("truncate", value ? "text-gray-900" : "text-gray-400")}>
+                    <span className="truncate" style={{ color: value ? "#111827" : "#9ca3af" }}>
                         {selectedProduct ? selectedProduct.name : "-- Select Product --"}
                     </span>
                 </div>

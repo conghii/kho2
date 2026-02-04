@@ -666,7 +666,10 @@ export default function Products() {
                                         </datalist>
                                     </div>
                                 </div>
-                                <div className="space-y-1 col-span-2">
+
+
+
+                                <div className="space-y-1 col-span-2 pt-2 border-t border-gray-100">
                                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest pl-1">Ảnh Sản Phẩm (URL)</label>
                                     <div className="flex gap-3">
                                         <input
@@ -685,6 +688,7 @@ export default function Products() {
                             </div>
                         </div>
 
+
                         <div className="p-6 border-t border-gray-100 bg-gray-50 flex gap-4">
                             <button
                                 onClick={() => setIsModalOpen(false)}
@@ -702,17 +706,21 @@ export default function Products() {
                         </div>
                     </div>
                 </div>
-            )}
+            )
+            }
+
 
             {/* GLOBAL LOADING OVERLAY */}
-            {isLoading && (
-                <div className="fixed inset-0 z-[200] bg-white/40 backdrop-blur-[2px] flex items-center justify-center">
-                    <div className="bg-white p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-4 border border-gray-100">
-                        <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                        <p className="font-black text-blue-600 text-[10px] uppercase tracking-widest animate-pulse">Syncing with Sheets...</p>
+            {
+                isLoading && (
+                    <div className="fixed inset-0 z-[200] bg-white/40 backdrop-blur-[2px] flex items-center justify-center">
+                        <div className="bg-white p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-4 border border-gray-100">
+                            <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                            <p className="font-black text-blue-600 text-[10px] uppercase tracking-widest animate-pulse">Syncing with Sheets...</p>
+                        </div>
                     </div>
-                </div>
-            )}
-        </div>
+                )
+            }
+        </div >
     );
 }
