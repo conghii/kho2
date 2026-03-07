@@ -1,6 +1,6 @@
 import { useStore } from "../lib/store";
 import { useState, useMemo, useEffect, useRef } from "react";
-import { Calculator, CheckCircle, AlertTriangle, ArrowRight, User, Calendar, RotateCcw, Trash2, Package, XCircle, ClipboardCheck, ListPlus, Hammer, History, Info, Search, ChevronDown, Check, Trash } from "lucide-react";
+import { Calculator, CheckCircle, AlertTriangle, ArrowRight, User, Calendar, RotateCcw, Trash2, Package, XCircle, ClipboardCheck, ListPlus, Hammer, History, Info, Search, ChevronDown, Check, Trash, PlusCircle, Wrench, Loader2 } from "lucide-react";
 import { cn } from "../lib/utils";
 
 export default function Production() {
@@ -24,6 +24,54 @@ export default function Production() {
 
     // Helpers
     const selectedProduct = useMemo(() => products.find(p => p.sku === selectedSku), [products, selectedSku]);
+
+    // Add context calculation
+    const selectedProductStats = useMemo(() => {
+        if (!selectedProduct) return null;
+        let maxBuildable = Infinity;
+        let bottleneck = null;
+
+        let unitCost = 0;
+
+        if (!selectedProduct.recipe || selectedProduct.recipe.length === 0) {
+            maxBuildable = 0;
+            bottleneck = "Không có BOM";
+        } else {
+            selectedProduct.recipe.forEach(r => {
+                const mat = inventory.find(m => m.id === r.materialId);
+                const stock = mat ? mat.stock : 0;
+                if (mat) {
+                    unitCost += (mat.price || 0) * r.quantity;
+                }
+                const canMake = Math.floor(stock / r.quantity);
+                if (canMake < maxBuildable) {
+                    maxBuildable = canMake;
+                    bottleneck = mat ? mat.name : r.materialId;
+                }
+            });
+        }
+
+        if (maxBuildable === Infinity) maxBuildable = 0;
+
+        return { maxBuildable, bottleneck, unitCost };
+    }, [selectedProduct, inventory]);
+
+    // Calculate logs stats today
+    const todayLogs = useMemo(() => {
+        const today = new Date().toLocaleDateString('vi-VN');
+        return logs.filter(l =>
+            (l.action === "PROD_BATCH" || l.type === 'PRODUCTION') &&
+            new Date(l.timestamp).toLocaleDateString('vi-VN') === today
+        );
+    }, [logs]);
+
+    const statsToday = useMemo(() => {
+        const batches = todayLogs.length;
+        const units = todayLogs.reduce((acc, curr) => acc + (Number(curr.quantity || curr.qty || 0)), 0);
+        const rejects = todayLogs.reduce((acc, curr) => acc + (Number(curr.rejectQty || curr.defectQty || 0)), 0);
+        const defectRate = (units + rejects) > 0 ? ((rejects / (units + rejects)) * 100).toFixed(1) : 0;
+        return { batches, units, defectRate };
+    }, [todayLogs]);
 
     const handleAddToQueue = () => {
         if (!selectedProduct || quantity <= 0) return;
@@ -135,7 +183,7 @@ export default function Production() {
                 isEnough: t.stock >= totalNeed
             };
         });
-    }, [queue, selectedSku, quantity, defectQty, products, inventory, extraWaste]);
+    }, [queue, selectedSku, quantity, defectQty, products, inventory, extraWaste, selectedProduct]);
 
     const canProduceBatch = aggregateMaterials.every(m => m.isEnough);
 
@@ -156,7 +204,8 @@ export default function Production() {
                 setSuccessMsg(`✅ Finished WIP: ${log.targetId}`);
                 setTimeout(() => setSuccessMsg(""), 3000);
             }
-        } catch (err) {
+        } catch (error) {
+            console.error(error);
             alert("Failed to finish WIP");
         } finally {
             setIsSubmitting(false);
@@ -165,34 +214,41 @@ export default function Production() {
 
 
     return (
-        <div className="space-y-6 h-full flex flex-col">
+        <div className="space-y-6 h-full flex flex-col pt-2">
             {/* Header */}
-            <div>
-                <h1 className="text-2xl font-bold text-gray-900">Smart Assembly Station</h1>
-                <p className="text-gray-500">Advanced Batch Production & WIP Management</p>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-900">Trạm Sản Xuất</h1>
+                    <p className="text-gray-500">Ghi nhận sản xuất theo lô & quản lý WIP</p>
+                </div>
+                <div className="bg-white px-4 py-2 rounded-xl border border-gray-200 text-sm font-medium text-gray-600 shadow-sm flex flex-wrap gap-x-3 gap-y-1">
+                    <span>Hôm nay: <strong className="text-gray-900">{statsToday.batches}</strong> lô hoàn thành</span> <span className="text-gray-300">•</span>
+                    <span><strong className="text-gray-900">{statsToday.units}</strong> sản phẩm</span> <span className="text-gray-300">•</span>
+                    <span>Tỷ lệ hỏng: <strong className={Number(statsToday.defectRate) > 5 ? "text-red-500" : "text-gray-900"}>{statsToday.defectRate}%</strong></span>
+                </div>
             </div>
 
             {/* TAB NAV */}
-            <div className="flex space-x-1 bg-gray-100 p-1 rounded-xl w-fit">
+            <div className="flex space-x-2 w-fit border-b border-gray-200 w-full mb-4">
                 <button
                     onClick={() => setActiveTab('NEW')}
                     className={cn(
-                        "px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2",
-                        activeTab === 'NEW' ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                        "px-6 py-3 text-sm font-bold transition-all flex items-center gap-2 border-b-2",
+                        activeTab === 'NEW' ? "border-indigo-600 text-indigo-600" : "border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300"
                     )}
                 >
-                    <ListPlus className="w-4 h-4" /> New Production (Queue)
+                    <PlusCircle className="w-4 h-4" /> Tạo lô mới
                 </button>
                 <button
                     onClick={() => setActiveTab('WIP')}
                     className={cn(
-                        "px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 relative",
-                        activeTab === 'WIP' ? "bg-white text-orange-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                        "px-6 py-3 text-sm font-bold transition-all flex items-center gap-2 border-b-2 relative",
+                        activeTab === 'WIP' ? "border-indigo-600 text-indigo-600" : "border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300"
                     )}
                 >
-                    <Hammer className="w-4 h-4" /> Finish WIP
+                    <Wrench className="w-4 h-4" /> Hoàn thành WIP
                     {wipLogs.length > 0 && (
-                        <span className="bg-orange-500 text-white text-[10px] px-1.5 py-0.5 rounded-full absolute -top-1 -right-1">
+                        <span className="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded-full absolute top-1.5 right-1">
                             {wipLogs.length}
                         </span>
                     )}
@@ -206,289 +262,399 @@ export default function Production() {
                     <div className="lg:col-span-2 space-y-6 flex flex-col h-full">
 
                         {/* ZONE A: INPUT */}
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 lg:p-5 space-y-4">
-                            <h3 className="font-bold text-gray-800 border-b pb-2 text-sm lg:text-base">1. Add to Queue</h3>
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 space-y-5">
+                            <h3 className="font-bold text-gray-900 text-base">Thêm sản phẩm vào lô</h3>
 
-                            <div className="flex flex-col md:flex-row gap-4 lg:gap-6">
-                                {/* Left: Form Inputs */}
-                                <div className="flex-1 space-y-4">
-                                    <div className="flex flex-col gap-4">
-                                        {/* Product Select (Searchable) */}
-                                        <div className="relative z-20 w-full">
-                                            <label className="text-xs font-bold text-gray-500 uppercase block mb-1">Product</label>
-                                            <ProductSelect
-                                                products={products}
-                                                value={selectedSku}
-                                                onChange={setSelectedSku}
-                                            />
-                                        </div>
+                            <div className="flex flex-col gap-5">
+                                {/* Row 1: Product Select */}
+                                <div>
+                                    <ProductSelect
+                                        products={products}
+                                        value={selectedSku}
+                                        onChange={setSelectedSku}
+                                        placeholder="Chọn sản phẩm..."
+                                    />
 
-                                        {/* Qty & Defect & Status */}
-                                        <div className="flex gap-4">
-                                            <div className="w-1/3">
-                                                <label className="text-[10px] lg:text-xs font-bold text-gray-500 uppercase block mb-1">Quantity</label>
-                                                <input
-                                                    type="number"
-                                                    className="w-full p-2 lg:p-2.5 bg-gray-50 border border-gray-200 rounded-lg font-bold outline-none focus:border-blue-500 text-center text-sm"
-                                                    value={quantity}
-                                                    onChange={e => setQuantity(Number(e.target.value))}
-                                                />
-                                            </div>
-                                            <div className="w-1/3">
-                                                <label className="text-[10px] lg:text-xs font-bold text-gray-500 uppercase block mb-1">Defect (Hỏng)</label>
-                                                <input
-                                                    type="number"
-                                                    className="w-full p-2 lg:p-2.5 bg-red-50 border border-red-100 rounded-lg font-bold outline-none focus:border-red-500 text-center text-red-600 text-sm"
-                                                    value={defectQty}
-                                                    onChange={e => setDefectQty(Number(e.target.value))}
-                                                />
-                                            </div>
-                                            <div className="w-1/3">
-                                                <label className="text-[10px] lg:text-xs font-bold text-gray-500 uppercase block mb-1">Status</label>
-                                                <div className="flex bg-gray-100 rounded-lg p-1">
-                                                    <button
-                                                        onClick={() => setStatus('FINISHED')}
-                                                        className={cn("flex-1 text-[10px] lg:text-xs font-bold py-1.5 rounded-md transition-all", status === 'FINISHED' ? "bg-white text-green-700 shadow-sm" : "text-gray-500")}
-                                                    >Fin</button>
-                                                    <button
-                                                        onClick={() => setStatus('WIP')}
-                                                        className={cn("flex-1 text-[10px] lg:text-xs font-bold py-1.5 rounded-md transition-all", status === 'WIP' ? "bg-white text-orange-600 shadow-sm" : "text-gray-500")}
-                                                    >WIP</button>
+                                    {/* Mini Product Context Card */}
+                                    {selectedProduct && selectedProductStats && (
+                                        <div className="mt-3 bg-gray-50 rounded-lg p-3 flex gap-4 border border-gray-100 items-center">
+                                            {selectedProduct.imageUrl ? (
+                                                /* eslint-disable-next-line @next/next/no-img-element */
+                                                <img src={selectedProduct.imageUrl} alt="" className="w-12 h-12 rounded-md object-cover bg-white border border-gray-200 shadow-sm" />
+                                            ) : (
+                                                <div className="w-12 h-12 bg-gray-200 rounded-md flex items-center justify-center shadow-sm">
+                                                    <Package className="w-6 h-6 text-gray-400" />
+                                                </div>
+                                            )}
+                                            <div className="flex-1 min-w-0 flex flex-col justify-center">
+                                                <div className="font-bold text-sm text-gray-900 truncate">{selectedProduct.name}</div>
+                                                <div className="text-xs text-gray-500 mt-0.5 truncate">
+                                                    SKU: {selectedSku} • BOM: {selectedProduct.recipe?.length || 0} NL • Giá vốn: <span className="font-medium text-gray-700">{selectedProductStats.unitCost.toLocaleString('vi-VN')} đ</span>
+                                                </div>
+                                                <div className="mt-1 text-xs font-semibold">
+                                                    {selectedProductStats.maxBuildable > 0 ? (
+                                                        <span className="text-green-600">🟢 Có thể SX tối đa: {selectedProductStats.maxBuildable} sản phẩm</span>
+                                                    ) : (
+                                                        <span className="text-red-600">🔴 Không thể sản xuất — Thiếu: {selectedProductStats.bottleneck}</span>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-
-                                    <button
-                                        onClick={handleAddToQueue}
-                                        disabled={!selectedProduct || quantity <= 0}
-                                        className="w-full py-2.5 lg:py-3 bg-blue-50 text-blue-600 font-bold rounded-lg hover:bg-blue-100 flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm"
-                                    >
-                                        <ListPlus className="w-5 h-5" /> Add to Queue
-                                    </button>
-                                </div>
-
-                                {/* Right: Image Preview */}
-                                <div className="hidden md:flex w-48 flex-shrink-0 items-center justify-center bg-gray-50 rounded-lg border border-gray-100 min-h-[120px] p-2">
-                                    {selectedProduct ? (
-                                        <div className="flex flex-col items-center">
-                                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                                            <img
-                                                src={selectedProduct.imageUrl}
-                                                alt={selectedProduct.name}
-                                                className="max-w-full max-h-28 object-contain rounded-md mb-2"
-                                                onError={(e) => { e.target.onerror = null; e.target.src = "https://via.placeholder.com/150?text=No+Image"; }}
-                                            />
-                                            <span className="text-[10px] text-gray-500 text-center font-medium line-clamp-2">{selectedProduct.name}</span>
-                                        </div>
-                                    ) : (
-                                        <div className="text-center text-gray-300">
-                                            <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2">
-                                                <Package className="w-5 h-5 text-gray-300" />
-                                            </div>
-                                            <span className="text-[10px]">Select Product</span>
-                                        </div>
                                     )}
                                 </div>
+
+                                {/* Row 2: Inputs */}
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    {/* Quantity */}
+                                    <div>
+                                        <label className="text-sm font-medium text-gray-700 block mb-1.5">Số lượng</label>
+                                        <div className="relative">
+                                            <input
+                                                type="number"
+                                                inputMode="numeric"
+                                                className={cn(
+                                                    "w-full px-3 py-2.5  border rounded-lg font-semibold outline-none focus:ring-2 focus:ring-indigo-500/20 text-base",
+                                                    (selectedProductStats?.maxBuildable !== undefined && quantity > selectedProductStats.maxBuildable) ? "border-red-300 text-red-600 bg-red-50 focus:border-red-500" : "bg-white border-gray-300 focus:border-indigo-500"
+                                                )}
+                                                value={quantity || ""}
+                                                onChange={e => setQuantity(Math.max(0, Number(e.target.value)))}
+                                                placeholder={selectedProductStats?.maxBuildable ? `Tối đa: ${selectedProductStats.maxBuildable}` : "0"}
+                                            />
+                                        </div>
+                                        {selectedProductStats?.maxBuildable !== undefined && quantity > selectedProductStats.maxBuildable && (
+                                            <p className="text-red-500 text-xs mt-1 absolute font-medium">Vượt quá năng lực (max: {selectedProductStats.maxBuildable})</p>
+                                        )}
+                                        {/* Quick fill */}
+                                        <div className="flex gap-1.5 mt-2">
+                                            {[10, 25, 50].map(amt => (
+                                                <button key={amt} type="button" onClick={() => setQuantity(amt)} className="flex-1 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium rounded-md transition-colors">
+                                                    {amt}
+                                                </button>
+                                            ))}
+                                            <button type="button" onClick={() => setQuantity(selectedProductStats?.maxBuildable || 0)} className="flex-1 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium rounded-md transition-colors">
+                                                Max
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Defect */}
+                                    <div>
+                                        <label className="text-sm font-medium text-gray-700 block mb-1.5">Số hỏng</label>
+                                        <input
+                                            type="number"
+                                            inputMode="numeric"
+                                            className={cn(
+                                                "w-full px-3 py-2.5 border rounded-lg font-semibold outline-none text-base",
+                                                defectQty > 0 ? "border-red-300 bg-red-50 text-red-600 focus:border-red-500 focus:ring-2 focus:ring-red-500/20" : "bg-white border-gray-300 focus:border-indigo-500"
+                                            )}
+                                            value={defectQty || ""}
+                                            onChange={e => setDefectQty(Math.min(quantity, Math.max(0, Number(e.target.value))))}
+                                            placeholder="0"
+                                        />
+                                        {defectQty > 0 && <p className="text-red-500 text-xs mt-1 absolute font-medium">Hỏng {defectQty} sp</p>}
+                                    </div>
+
+                                    {/* Status */}
+                                    <div>
+                                        <label className="text-sm font-medium text-gray-700 block mb-1.5">Trạng thái</label>
+                                        <div className="flex bg-gray-100/80 p-1 rounded-lg">
+                                            <button
+                                                onClick={() => setStatus('FINISHED')}
+                                                className={cn("flex-1 text-sm font-semibold py-2 rounded-md transition-all", status === 'FINISHED' ? "bg-white text-green-600 shadow-sm" : "text-gray-500")}
+                                            >Hoàn thành</button>
+                                            <button
+                                                onClick={() => setStatus('WIP')}
+                                                className={cn("flex-1 text-sm font-semibold py-2 rounded-md transition-all", status === 'WIP' ? "bg-white text-amber-600 shadow-sm" : "text-gray-500")}
+                                            >WIP</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Padding for absolute errors */}
+                                <div className="h-1"></div>
+
+                                {/* Row 3: Add to Queue */}
+                                <button
+                                    onClick={handleAddToQueue}
+                                    disabled={!selectedProduct || quantity <= 0 || (selectedProductStats && quantity > selectedProductStats.maxBuildable)}
+                                    className="w-full py-3 bg-indigo-50 text-indigo-700 font-bold rounded-lg hover:bg-indigo-100 active:bg-indigo-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm flex items-center justify-center gap-2"
+                                >
+                                    <PlusCircle className="w-5 h-5" /> + Thêm vào lô
+                                </button>
                             </div>
                         </div>
 
-                        {/* ZONE B: QUEUE TABLE */}
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex-1 flex flex-col overflow-hidden min-h-[300px]">
-                            <div className="p-3 lg:p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-                                <h3 className="font-bold text-gray-800 flex items-center gap-2 text-sm">
-                                    <ListPlus className="w-4 h-4" /> Production Queue
-                                    <span className="bg-gray-200 text-gray-700 text-xs px-2 py-0.5 rounded-full">{queue.length}</span>
+                        {/* ZONE B: QUEUE */}
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex-1 flex flex-col overflow-hidden">
+                            <div className="p-4 border-b border-gray-100 bg-white flex justify-between items-center">
+                                <h3 className="font-bold text-gray-900 flex items-center gap-2 text-base">
+                                    Danh sách lô sản xuất
+                                    <span className="bg-indigo-100 text-indigo-700 text-xs px-2.5 py-0.5 rounded-full font-bold">{queue.length}</span>
                                 </h3>
-                                {queue.length > 0 && (
-                                    <button
-                                        onClick={() => setQueue([])}
-                                        className="text-[10px] lg:text-xs text-red-500 hover:text-red-700 font-medium"
-                                    >Clear All</button>
-                                )}
                             </div>
 
-                            <div className="overflow-x-auto overflow-y-auto flex-1 p-0">
+                            <div className="overflow-x-auto overflow-y-auto flex-1 p-4 bg-gray-50/50">
                                 {queue.length === 0 ? (
-                                    <div className="h-40 flex items-center justify-center text-gray-400 text-sm italic">
-                                        Queue is empty. Add items above.
+                                    <div className="h-40 flex flex-col items-center justify-center text-gray-400">
+                                        <ClipboardCheck className="w-10 h-10 mb-2 text-gray-300" />
+                                        <p className="text-sm">Chưa có sản phẩm nào trong lô.</p>
+                                        <p className="text-xs mt-1">Chọn sản phẩm ở trên để bắt đầu.</p>
                                     </div>
                                 ) : (
-                                    <table className="w-full text-sm text-left table-dense min-w-[500px]">
-                                        <thead className="bg-gray-50 text-gray-500 font-bold text-[10px] uppercase sticky top-0">
-                                            <tr>
-                                                <th className="px-4 py-2">Product</th>
-                                                <th className="px-4 py-2 text-center">Qty</th>
-                                                <th className="px-4 py-2 text-center">QC</th>
-                                                <th className="px-2 py-2">Status</th>
-                                                <th className="px-4 py-2 text-right">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-gray-100">
-                                            {queue.map(item => (
-                                                <tr key={item.id} className="hover:bg-gray-50 group">
-                                                    <td className="px-4 py-2 font-medium text-gray-900 truncate max-w-[150px] text-xs">{item.name}</td>
-                                                    <td className="px-4 py-2 text-center font-bold text-xs">{item.qty}</td>
-                                                    <td className="px-4 py-2 text-center font-bold text-red-500 text-xs">
-                                                        {item.defectQty > 0 ? `${item.defectQty} ❌` : '-'}
-                                                    </td>
-                                                    <td className="px-2 py-2">
-                                                        <span className={cn(
-                                                            "px-2 py-1 rounded-full text-[10px] font-bold",
-                                                            item.status === 'FINISHED' ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"
-                                                        )}>
-                                                            {item.status === 'FINISHED' ? 'Finished' : 'WIP'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-2 text-right">
-                                                        <button
-                                                            onClick={() => handleRemoveFromQueue(item.id)}
-                                                            className="text-gray-400 hover:text-red-500 p-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity"
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                    <div className="flex flex-col gap-3">
+                                        {queue.map(item => {
+                                            const itemProduct = products.find(p => p.sku === item.sku);
+                                            const netQty = item.qty - (item.defectQty || 0);
+                                            const defectRate = item.qty > 0 ? ((item.defectQty || 0) / item.qty * 100).toFixed(1) : 0;
+
+                                            return (
+                                                <div key={item.id} className="bg-white border border-gray-200 p-4 rounded-xl shadow-sm relative group flex flex-col md:flex-row gap-4">
+                                                    <button
+                                                        onClick={() => handleRemoveFromQueue(item.id)}
+                                                        className="absolute top-2 right-2 text-gray-400 hover:text-red-500 bg-white rounded-md p-1.5 hover:bg-red-50 transition-colors"
+                                                    >
+                                                        <XCircle className="w-5 h-5" />
+                                                    </button>
+
+                                                    {itemProduct?.imageUrl ? (
+                                                        /* eslint-disable-next-line @next/next/no-img-element */
+                                                        <img src={itemProduct.imageUrl} alt="" className="w-16 h-16 rounded-lg object-cover bg-gray-50 border border-gray-100" />
+                                                    ) : (
+                                                        <div className="w-16 h-16 bg-gray-100 rounded-lg flex items-center justify-center">
+                                                            <Package className="w-8 h-8 text-gray-300" />
+                                                        </div>
+                                                    )}
+
+                                                    <div className="flex-1 min-w-0 pr-6">
+                                                        <div className="font-bold text-gray-900 mb-2 truncate">{item.name}</div>
+                                                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-600">
+                                                            <div className="flex gap-2 items-center">
+                                                                <span className="text-gray-400 text-xs">SL:</span>
+                                                                <span className="font-semibold text-gray-900 bg-gray-100 px-2 py-0.5 rounded text-sm">{item.qty}</span>
+                                                            </div>
+                                                            <div className="flex gap-2 items-center">
+                                                                <span className="text-gray-400 text-xs">Hỏng:</span>
+                                                                <span className={cn("font-semibold px-2 py-0.5 rounded text-sm", item.defectQty > 0 ? "bg-red-50 text-red-600" : "bg-gray-100 text-gray-900")}>
+                                                                    {item.defectQty} <span className="text-[10px] font-normal opacity-70">({defectRate}%)</span>
+                                                                </span>
+                                                            </div>
+                                                            <div className="flex gap-2 items-center">
+                                                                <span className="text-gray-400 text-xs">Thực hiện:</span>
+                                                                <span className="font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded text-sm">{netQty}</span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="mt-3 flex items-center gap-2">
+                                                            <span className="text-xs text-gray-500">Trạng thái:</span>
+                                                            <span className={cn(
+                                                                "px-2 py-0.5 rounded-full text-xs font-bold flex items-center gap-1 w-fit",
+                                                                item.status === 'FINISHED' ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
+                                                            )}>
+                                                                {item.status === 'FINISHED' ? '🟢 Hoàn thành' : '🟡 WIP'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
                                 )}
                             </div>
 
                             {/* FOOTER ACTION */}
-                            <div className="p-3 lg:p-4 border-t border-gray-100 bg-gray-50">
-                                {successMsg && <div className="mb-2 text-green-600 text-sm font-bold text-center animate-pulse">{successMsg}</div>}
-                                <button
-                                    onClick={handleConfirmBatch}
-                                    disabled={(queue.length === 0 && Object.keys(extraWaste).length === 0) || !canProduceBatch || isSubmitting}
-                                    className={cn(
-                                        "w-full py-2.5 lg:py-3 rounded-xl font-bold text-base lg:text-lg text-white shadow-lg transition-all flex items-center justify-center gap-2",
-                                        (queue.length === 0 && Object.keys(extraWaste).length === 0) || !canProduceBatch
-                                            ? "bg-gray-300 cursor-not-allowed shadow-none"
-                                            : "bg-green-600 hover:bg-green-700 hover:scale-[1.01] active:scale-[0.99] shadow-green-200"
-                                    )}
-                                >
-                                    {isSubmitting ? "Processing..." : `✅ Confirm Batch`}
-                                </button>
-                                {!canProduceBatch && (
-                                    <p className="text-center text-red-500 text-[10px] mt-2 font-bold">Not enough materials for this batch!</p>
+                            <div className="bg-white border-t border-gray-200">
+                                {queue.length > 0 && (
+                                    <div className="px-5 py-3 border-b border-gray-100 bg-gray-50 flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600 justify-center m-1 rounded-lg">
+                                        <span>Tổng: <strong className="text-gray-900 font-bold">{queue.length}</strong> sp</span>
+                                        <span>Đơn vị: <strong className="text-gray-900 font-bold">{queue.reduce((acc, curr) => acc + curr.qty, 0)}</strong></span>
+                                        <span>Hỏng: <strong className="text-red-500 font-bold">{queue.reduce((acc, curr) => acc + curr.defectQty, 0)} ({(queue.reduce((acc, curr) => acc + curr.defectQty, 0) / Math.max(1, queue.reduce((acc, curr) => acc + curr.qty, 0)) * 100).toFixed(1)}%)</strong></span>
+                                        <span>Thực nhận: <strong className="text-green-600 font-bold">{queue.reduce((acc, curr) => acc + (curr.qty - curr.defectQty), 0)}</strong></span>
+                                    </div>
                                 )}
+                                <div className="p-4">
+                                    {successMsg && <div className="mb-3 text-green-600 text-sm font-bold text-center animate-pulse">{successMsg}</div>}
+                                    <button
+                                        onClick={handleConfirmBatch}
+                                        disabled={(queue.length === 0 && Object.keys(extraWaste).length === 0) || !canProduceBatch || isSubmitting}
+                                        className={cn(
+                                            "w-full h-14 rounded-xl font-bold text-base md:text-lg transition-all flex items-center justify-center gap-2 outline-none",
+                                            (queue.length === 0 && Object.keys(extraWaste).length === 0) || !canProduceBatch
+                                                ? "bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200"
+                                                : "bg-indigo-600 text-white hover:bg-indigo-700 shadow-md hover:shadow-lg active:scale-[0.99]"
+                                        )}
+                                    >
+                                        {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
+                                        {isSubmitting ? "Đang xử lý..." : `✅ Xác nhận lô sản xuất`}
+                                    </button>
+                                    {!canProduceBatch && queue.length > 0 && (
+                                        <p className="text-center text-red-500 text-xs mt-2 font-semibold">⚠️ Không đủ nguyên liệu sản xuất lô này!</p>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    {/* RIGHT: Material Preview (1/3) */}
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full overflow-hidden min-h-[300px]">
-                        <div className="p-3 lg:p-4 border-b border-gray-100 bg-gray-50">
-                            <h3 className="font-bold text-gray-800 flex items-center gap-2 text-sm">
-                                <Calculator className="w-5 h-5 text-gray-500" /> Material Receipt
-                            </h3>
-                            <p className="text-[10px] text-gray-500 mt-1">Total materials for Queue + Current Input</p>
-                        </div>
-                        <div className="flex-1 overflow-y-auto p-0">
-                            {aggregateMaterials.length === 0 ? (
-                                <div className="p-8 text-center text-gray-400 text-sm">Add items or select waste.</div>
-                            ) : (
-                                <table className="w-full text-sm text-left table-dense">
-                                    <thead className="bg-gray-50 text-gray-500 font-bold text-[10px] uppercase sticky top-0">
-                                        <tr>
-                                            <th className="px-3 py-2">Material</th>
-                                            <th className="px-2 py-2 text-right">Need</th>
-                                            <th className="px-2 py-2 text-center text-red-500">Waste</th>
-                                            <th className="px-2 py-2 text-right">Stock</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100">
+                    {/* RIGHT: Material Preview (1/3) & Recent */}
+                    <div className="space-y-6">
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col overflow-hidden max-h-[500px]">
+                            <div className="p-4 border-b border-gray-100 bg-white">
+                                <h3 className="font-bold text-gray-900 flex items-center gap-2 text-base">
+                                    <ListPlus className="w-5 h-5 text-gray-500" /> Nguyên liệu cần dùng
+                                </h3>
+                                <p className="text-xs text-gray-500 mt-1">Tổng hợp cho lô hiện tại</p>
+                            </div>
+                            <div className="flex-1 overflow-y-auto p-4 bg-gray-50/30">
+                                {aggregateMaterials.length === 0 ? (
+                                    <div className="p-8 text-center text-gray-400 text-sm">Thêm sản phẩm vào lô để xem nguyên liệu cần dùng.</div>
+                                ) : (
+                                    <div className="flex flex-col gap-2">
+                                        <div className="flex text-xs font-bold text-gray-500 uppercase px-2 mb-1">
+                                            <div className="flex-1">Nguyên liệu</div>
+                                            <div className="w-16 text-right">Cần</div>
+                                            <div className="w-16 text-right">Tồn kho</div>
+                                            <div className="w-24 text-right">Trạng thái</div>
+                                        </div>
                                         {aggregateMaterials.map(mat => (
-                                            <tr key={mat.materialId} className={cn(mat.isEnough ? "" : "bg-red-50")}>
-                                                <td className="px-3 py-2 font-medium text-gray-700 truncate max-w-[100px] text-xs" title={mat.name}>{mat.name}</td>
-                                                <td className="px-2 py-2 text-right font-bold text-gray-900 text-xs">{mat.totalNeed}</td>
-                                                <td className="px-2 py-2 text-center">
-                                                    <input
-                                                        type="number"
-                                                        className="w-12 px-1 py-0.5 text-center text-red-600 bg-red-50 border border-red-200 rounded text-[10px] font-bold outline-none focus:ring-1 focus:ring-red-500"
-                                                        placeholder="0"
-                                                        min="0"
-                                                        value={extraWaste[mat.materialId] || ""}
-                                                        onChange={(e) => {
-                                                            const val = Math.max(0, parseInt(e.target.value) || 0);
-                                                            setExtraWaste(prev => ({
-                                                                ...prev,
-                                                                [mat.materialId]: val
-                                                            }));
-                                                        }}
-                                                    />
-                                                </td>
-                                                <td className={cn("px-2 py-2 text-right font-medium text-xs", mat.isEnough ? "text-gray-500" : "text-red-600")}>
-                                                    {mat.stock}
-                                                </td>
-                                            </tr>
+                                            <div key={mat.materialId} className={cn("flex items-center text-sm py-2 px-2 rounded-lg border", mat.isEnough ? "bg-white border-transparent" : "bg-red-50 border-red-100")}>
+                                                <div className="flex-1 font-medium text-gray-900 truncate pr-2" title={mat.name}>{mat.name}</div>
+                                                <div className="w-16 text-right font-bold text-gray-900">{mat.totalNeed}</div>
+                                                <div className="w-16 text-right font-medium text-gray-500">{mat.stock}</div>
+                                                <div className="w-24 text-right text-xs font-bold whitespace-nowrap">
+                                                    {mat.isEnough ? (
+                                                        <span className="text-green-600">🟢 Đủ</span>
+                                                    ) : mat.stock > 0 ? (
+                                                        <span className="text-amber-600">🟡 Thiếu {mat.missing}</span>
+                                                    ) : (
+                                                        <span className="text-red-600">🔴 Hết hàng</span>
+                                                    )}
+                                                </div>
+                                            </div>
                                         ))}
-                                    </tbody>
-                                </table>
+                                    </div>
+                                )}
+                            </div>
+                            {aggregateMaterials.length > 0 && (
+                                <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-between items-center">
+                                    <span className="text-sm font-medium text-gray-600">Tổng giá vốn:</span>
+                                    <span className="font-bold text-lg text-gray-900">
+                                        {aggregateMaterials.reduce((acc, curr) => acc + (curr.totalNeed * (inventory.find(m => m.id === curr.materialId)?.price || 0)), 0).toLocaleString('vi-VN')} đ
+                                    </span>
+                                </div>
                             )}
+                        </div>
+
+                        {/* Recent Production Widget */}
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hidden md:block">
+                            <div className="p-4 border-b border-gray-100 bg-white flex justify-between items-center">
+                                <h3 className="font-bold text-gray-900 flex items-center gap-2 text-base">
+                                    <History className="w-5 h-5 text-gray-500" /> Sản xuất gần đây
+                                </h3>
+                            </div>
+                            <div className="p-0">
+                                {todayLogs.slice(0, 5).map(log => {
+                                    const pName = products.find(p => p.sku === (log.productSku || log.targetId))?.name || log.productSku || log.targetId;
+                                    const qty = log.quantity || log.qty || log.change || 0;
+                                    const reject = log.rejectQty || log.defectQty || 0;
+                                    const total = qty + reject;
+                                    const dfRate = total > 0 ? ((reject / total) * 100).toFixed(0) : 0;
+                                    const isWarning = dfRate > 5;
+
+                                    return (
+                                        <div key={log.id} className="p-3 border-b border-gray-100 flex items-center gap-3 hover:bg-gray-50 last:border-0">
+                                            <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-semibold text-sm text-gray-900 truncate">{pName}</span>
+                                                    <span className="bg-gray-100 text-gray-600 text-[10px] px-1.5 py-0.5 rounded font-medium">{qty} sp</span>
+                                                </div>
+                                                <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-2">
+                                                    <span>Hôm nay, {new Date(log.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                                                    <span>•</span>
+                                                    <span className={isWarning ? "text-amber-600 font-medium flex items-center gap-1" : ""}>
+                                                        Hỏng: {reject} ({dfRate}%) {isWarning && <AlertTriangle className="w-3 h-3 text-amber-500" />}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                                {todayLogs.length === 0 && (
+                                    <div className="p-6 text-center text-sm text-gray-400">Chưa có lô nào hoàn thành hôm nay.</div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
             ) : (
                 // --- TAB 2: FINISH WIP ---
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 h-full flex flex-col overflow-hidden min-h-[400px]">
-                    <div className="p-4 lg:p-5 border-b border-gray-100 bg-orange-50 flex justify-between items-center">
+                    <div className="p-5 border-b border-gray-100 bg-amber-50/50 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                         <div>
-                            <h3 className="font-bold text-orange-900 text-base lg:text-lg flex items-center gap-2">
-                                <Hammer className="w-5 h-5" /> Work In Progress (WIP)
+                            <h3 className="font-bold text-amber-900 text-lg flex items-center gap-2">
+                                <Hammer className="w-5 h-5" /> Sản Phẩm Dở Dang (WIP)
                             </h3>
-                            <p className="text-orange-700 text-xs lg:text-sm">Resume finished items here. Stock will be added, materials NOT deducted.</p>
+                            <p className="text-amber-700 text-sm mt-1">Ghi nhận hoàn thành cho các sản phẩm đang sản xuất dở dang. (Hệ thống sẽ không trừ nguyên liệu nữa)</p>
                         </div>
                     </div>
 
-                    <div className="flex-1 overflow-x-auto overflow-y-auto p-0">
+                    <div className="flex-1 overflow-x-auto overflow-y-auto p-4 bg-gray-50/30">
                         {wipLogs.length === 0 ? (
                             <div className="h-60 flex flex-col items-center justify-center text-gray-400">
-                                <CheckCircle className="w-12 h-12 mb-2 text-gray-200" />
-                                <p>No WIP items found.</p>
+                                <CheckCircle className="w-16 h-16 mb-4 text-green-200" />
+                                <p className="text-lg font-medium text-gray-500">Không có sản phẩm dở dang. 🎉</p>
                             </div>
                         ) : (
-                            <table className="w-full text-sm text-left table-dense min-w-[600px]">
-                                <thead className="bg-gray-50 text-gray-500 font-bold text-[10px] uppercase sticky top-0">
-                                    <tr>
-                                        <th className="px-4 py-2">Date</th>
-                                        <th className="px-4 py-2">Product (SKU)</th>
-                                        <th className="px-4 py-2 text-center">Pending Qty</th>
-                                        <th className="px-4 py-2">Worker</th>
-                                        <th className="px-4 py-2 text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {wipLogs.map(log => (
-                                        <tr key={log.id} className="hover:bg-orange-50/50 transition-colors">
-                                            <td className="px-4 py-2 text-gray-500 whitespace-nowrap text-xs">
-                                                {new Date(log.timestamp).toLocaleString('vi-VN')}
-                                            </td>
-                                            <td className="px-4 py-2 font-bold text-gray-900">
-                                                <div className="text-xs">{products.find(p => p.sku === log.targetId)?.name || log.targetId}</div>
-                                                <div className="text-[10px] text-gray-400 font-normal">{log.targetId}</div>
-                                            </td>
-                                            <td className="px-4 py-2 text-center font-bold text-orange-600 text-base">
-                                                {log.change}
-                                            </td>
-                                            <td className="px-4 py-2 text-gray-600 text-xs">
-                                                <div className="flex items-center gap-2">
-                                                    <User className="w-3 h-3 text-gray-400" /> {log.user}
-                                                </div>
-                                            </td>
-                                            <td className="px-4 py-2 text-right">
-                                                <button
-                                                    onClick={() => handleFinishWip(log)}
-                                                    className="px-3 py-1.5 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 shadow-sm active:scale-95 transition-all text-[10px] flex items-center gap-2 ml-auto"
-                                                >
-                                                    <CheckCircle className="w-3 h-3" /> Mark as Finished
-                                                </button>
-                                            </td>
+                            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="bg-gray-50 text-gray-500 font-bold text-xs uppercase sticky top-0 border-b border-gray-200">
+                                        <tr>
+                                            <th className="px-5 py-4">Ngày tạo</th>
+                                            <th className="px-5 py-4">Sản phẩm</th>
+                                            <th className="px-5 py-4 text-center">Số lượng WIP</th>
+                                            <th className="px-5 py-4">Nhân sự</th>
+                                            <th className="px-5 py-4 text-right">Hành động</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {wipLogs.map(log => {
+                                            const daysOld = Math.floor((new Date() - new Date(log.timestamp)) / (1000 * 60 * 60 * 24));
+
+                                            return (
+                                                <tr key={log.id} className="hover:bg-amber-50/30 transition-colors">
+                                                    <td className="px-5 py-4">
+                                                        <div className="font-medium text-gray-900">{new Date(log.timestamp).toLocaleDateString('vi-VN')}</div>
+                                                        <div className="text-xs text-gray-500 mt-0.5">{new Date(log.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div>
+                                                    </td>
+                                                    <td className="px-5 py-4">
+                                                        <div className="font-bold text-gray-900 text-sm whitespace-nowrap">
+                                                            {products.find(p => p.sku === log.targetId)?.name || log.targetId}
+                                                        </div>
+                                                        <div className="text-[10px] text-gray-400 mt-0.5">SKU: {log.targetId}</div>
+                                                    </td>
+                                                    <td className="px-5 py-4 text-center">
+                                                        <span className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-amber-100 text-amber-700 font-bold text-base">
+                                                            {log.change} sp
+                                                        </span>
+                                                        {daysOld > 0 && <div className="text-xs text-red-500 mt-1 font-medium">{daysOld} ngày trước</div>}
+                                                    </td>
+                                                    <td className="px-5 py-4 text-gray-600">
+                                                        <div className="flex items-center gap-2 text-sm bg-gray-50 px-2 py-1 rounded w-fit">
+                                                            <User className="w-3 h-3 text-gray-400" /> {log.user}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-5 py-4 text-right">
+                                                        <button
+                                                            onClick={() => handleFinishWip(log)}
+                                                            className="px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 shadow-sm active:scale-95 transition-all text-sm flex items-center gap-2 ml-auto"
+                                                        >
+                                                            <CheckCircle className="w-4 h-4" /> Hoàn thành
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            )
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
                         )}
                     </div>
                 </div>

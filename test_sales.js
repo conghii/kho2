@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbyEqTIuZutsoxJM0KpQ4MBglFOGa6Vpl3Hq6heEtcgXJChgf_X6gMBaAYCWKkFuzkat/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzQS4K7uo5YnJ7yEX2T-vHjXKfQOFhMKK1IUVAgYoXZsjcz7Ygu20oDVDl8BS6pkheP/exec";
 
 async function testRecordSales() {
     console.log("Testing RECORD_SALES...");

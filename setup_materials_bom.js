@@ -1,6 +1,6 @@
 // import fs from 'fs'; // Removed dependency
 
-const API_URL = "https://script.google.com/macros/s/AKfycbyDHW6Nidw9am-pW2dUteFm6JOSm6b-bsOMWxckw7H2fIuznWJb6PgUhvZg7Uap2umk/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzQS4K7uo5YnJ7yEX2T-vHjXKfQOFhMKK1IUVAgYoXZsjcz7Ygu20oDVDl8BS6pkheP/exec";
 
 const productsData = [
     { "Name": "Pickle Positive Jar", "ASIN": "B0DTQ34TKQ" },

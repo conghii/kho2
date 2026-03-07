@@ -9,7 +9,7 @@ import { cn } from "../lib/utils";
 
 const TABS = [
     { id: "import", label: "Nhập Kho", icon: ArrowDownLeft, color: "text-green-600" },
-    { id: "fba", label: "FBA Shipments", icon: Truck, color: "text-orange-600" },
+    { id: "fba", label: "Gửi Hàng FBA", icon: Truck, color: "text-orange-600" },
     { id: "export", label: "Điều chỉnh / Khác", icon: Settings2, color: "text-red-500" },
     { id: "history", label: "Lịch sử", icon: Clock, color: "text-blue-600" },
 ];
@@ -62,7 +62,7 @@ export default function ImportExport() {
                 <Info className="w-5 h-5 shrink-0" />
                 {activeTab === 'import' && <p>Sử dụng khi nhập nguyên liệu mới từ Nhà Cung Cấp. Tồn kho sẽ được <strong>cộng thêm</strong>.</p>}
                 {activeTab === 'fba' && <p>Quản lý các lô hàng gửi đi Amazon FBA. Tồn kho Local sẽ chuyển sang Inbound.</p>}
-                {activeTab === 'export' && <p>Sử dụng để xuất hủy, xuất mẫu hoặc điều chỉnh kiểm kê. Tồn kho sẽ bị <strong>trừ đi</strong>.</p>}
+                {activeTab === 'export' && <p><strong>Điều chỉnh tồn kho:</strong> cộng thêm khi phát hiện thừa, trừ đi khi hư hỏng / mất / xuất mẫu. Mọi thay đổi được ghi nhận trong lịch sử kho.</p>}
                 {activeTab === 'history' && <p>Xem lại toàn bộ lịch sử nhập xuất và sản xuất của hệ thống.</p>}
             </div>
 

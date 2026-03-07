@@ -1,6 +1,6 @@
 import fs from 'fs';
 
-const API_URL = "https://script.google.com/macros/s/AKfycbzQGxYv6m7E18AAJEiJY5edRuLgV445HDL1hif15vOAGYXnUqYUBWdPyzIN2P7oLhy3/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzQS4K7uo5YnJ7yEX2T-vHjXKfQOFhMKK1IUVAgYoXZsjcz7Ygu20oDVDl8BS6pkheP/exec";
 
 // 1. Load Data
 const rawData = fs.readFileSync('./amazon_inventory.json', 'utf8');

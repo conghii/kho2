@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, Layers, Package, Users, FolderOpen, ShoppingCart, Truck, Settings, FileText, ClipboardList, Activity, LogOut } from "lucide-react";
+import { LayoutDashboard, Layers, Package, Users, FolderOpen, ShoppingCart, Truck, Settings, FileText, ClipboardList, Activity, LogOut, TrendingUp } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 const NAV_GROUPS = [
@@ -7,11 +7,12 @@ const NAV_GROUPS = [
         title: "DASHBOARD",
         items: [
             { path: "/", label: "Tổng quan", icon: LayoutDashboard },
-            { path: "/finished-goods", label: "Quản lý tồn kho", icon: ClipboardList }
+            { path: "/finished-goods", label: "Quản lý tồn kho", icon: ClipboardList },
+            { path: "/order-sale", label: "Phân Tích Bán Hàng", icon: TrendingUp }
         ]
     },
     {
-        title: "SẢN XUẤT & KHO (Internal)",
+        title: "SẢN XUẤT & KHO",
         items: [
             { path: "/inventory", label: "Kho Nguyên Liệu", icon: FolderOpen },
             { path: "/products", label: "Thành Phẩm & BOM", icon: Package },
@@ -19,7 +20,7 @@ const NAV_GROUPS = [
         ]
     },
     {
-        title: "CHUỖI CUNG ỨNG (External)",
+        title: "CHUỖI CUNG ỨNG",
         items: [
             { path: "/import-export?tab=import", label: "Mua Hàng (PO)", icon: ShoppingCart },
             { path: "/import-export?tab=fba", label: "Gửi Hàng FBA", icon: Truck },

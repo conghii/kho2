@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbyTzWV3KcfAcKaljA3WlFIQaomYoNlFB32vJejl67m2HTkn01haNzJ3tGdl9wljOP6O/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzQS4K7uo5YnJ7yEX2T-vHjXKfQOFhMKK1IUVAgYoXZsjcz7Ygu20oDVDl8BS6pkheP/exec";
 
 const productsData = [
     { "Name": "Pickle Positive Jar", "ASIN": "B0DTQ34TKQ" },

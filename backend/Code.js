@@ -293,6 +293,7 @@ function getInitData() {
             purchaseOrders: getSheetData(ss.getSheetByName(SHEETS.PURCHASE_ORDERS)),
             fbaShipments: getSheetData(ss.getSheetByName(SHEETS.FBA_SHIPMENTS)),
             salesHistory: getSheetData(ss.getSheetByName(SHEETS.SALES_HISTORY), FIELD_MAPS.SALES_HISTORY),
+            amazonSalesHistory: getSheetData(ss.getSheetByName(SHEETS.AMAZON_SALES_HISTORY), FIELD_MAPS.AMAZON_SALES_HISTORY),
             logs: getSheetData(ss.getSheetByName(SHEETS.LOGS)) // Return all logs for now
         }
     };

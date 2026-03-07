@@ -1,13 +1,9 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { Lock, Upload, DollarSign, TrendingUp, Activity, Calendar, Users, Filter, RefreshCw, Loader2, X } from "lucide-react";
-import { useStore } from "../lib/store";
 import Papa from "papaparse";
 import * as api from "../services/api";
-import {
-    ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-    AreaChart, Area
-} from "recharts";
-import { cn } from "../lib/utils";
+import { ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area } from "recharts";
+import { cn, getDriveDirectLink } from "../lib/utils";
 
 // --- HELPERS ---
 const CURRENCY_FORMAT = new Intl.NumberFormat('en-US', {
@@ -47,7 +43,6 @@ const getDateRange = (rangeType) => {
 
 // --- MAIN COMPONENT ---
 export default function Status() {
-    const { products } = useStore();
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
@@ -84,7 +79,7 @@ export default function Status() {
     };
 
     // --- DATA FETCHING ---
-    const fetchReport = async () => {
+    const fetchReport = useCallback(async () => {
         setLoading(true);
         let start, end;
 
@@ -113,14 +108,14 @@ export default function Status() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [dateRange, customStart, customEnd]);
 
     // Fetch on mount (if authed) & when filter changes
     useEffect(() => {
         if (isAuthenticated) {
             fetchReport();
         }
-    }, [isAuthenticated, dateRange, customStart, customEnd]);
+    }, [isAuthenticated, dateRange, customStart, customEnd, fetchReport]);
 
     // --- CSV UPLOAD LOGIC ---
     const handleFileUpload = (e) => {

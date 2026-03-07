@@ -1,4 +1,4 @@
-export const API_URL = "https://script.google.com/macros/s/AKfycby8CmZmE0IvyEa45b9qQXUG2lwQUfbpyvDwi_n5soRrsYf335-iAtNDolDXS2Mqmhnk/exec";
+export const API_URL = "https://script.google.com/macros/s/AKfycbwqcy1RX5e4jnDAblhIMyC-3qj0KSk_IUkt11viKsZEHkG0SqbH_J21uytQA9NakbY0/exec";
 
 /**
  * Helper to post data to Google Apps Script Web App
@@ -27,6 +27,41 @@ const postToSheet = async (action, payload = {}) => {
     } catch (error) {
         console.error(`API Error (${action}):`, error);
         return { status: "error", message: error.message };
+    }
+};
+
+/**
+ * Fire-and-forget POST — uses no-cors mode to bypass CORS issues.
+ * Data IS sent to the server, but we cannot read the response.
+ * Use for batch writes where we don't need confirmation.
+ */
+const postToSheetNoCorsFallback = async (action, payload = {}) => {
+    try {
+        const body = JSON.stringify({ action, ...payload });
+        // First try normal mode
+        const response = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: body
+        });
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        return await response.json();
+    } catch (error) {
+        console.warn(`Normal request failed for ${action}, trying no-cors fallback...`, error.message);
+        try {
+            // Fallback: no-cors mode — data is sent but response is opaque
+            await fetch(API_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action, ...payload })
+            });
+            console.log(`✅ ${action}: Data sent via no-cors fallback`);
+            return { status: "success", message: "Sent via no-cors (unconfirmed)" };
+        } catch (fallbackErr) {
+            console.error(`❌ ${action}: Both normal and no-cors failed`, fallbackErr);
+            return { status: "error", message: fallbackErr.message };
+        }
     }
 };
 
@@ -113,7 +148,7 @@ export const syncBOM = (sku, recipe) => postToSheet("UPDATE_BOM", { sku, recipe 
 /**
  * Record Amazon Sales
  */
-export const recordAmazonSales = (orders, fileName) => postToSheet("RECORD_SALES", { orders, fileName });
+export const recordAmazonSales = (orders, fileName) => postToSheetNoCorsFallback("RECORD_SALES", { orders, fileName });
 
 /**
  * Product CRUD
@@ -136,4 +171,7 @@ export const finishWip = (logId, sku, qty, worker) => postToSheet("FINISH_WIP", 
 export const uploadAmazonCsv = (data) => postToSheet("UPLOAD_AMAZON_CSV", { data });
 export const getFinancialReport = (startDate, endDate) => postToSheet("GET_FINANCIAL_REPORT", { startDate, endDate });
 export const recordMarketingSpend = (date, amount) => postToSheet("RECORD_MARKETING_SPEND", { date, amount });
+
+// Bulk update FBA inventory — single batch request with no-cors fallback
+export const updateFbaInventory = (updates) => postToSheetNoCorsFallback("BULK_UPDATE_PRODUCTS", { updates });
 

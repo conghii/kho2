@@ -1,14 +1,15 @@
 import { useState, useMemo } from "react";
 import { useStore } from "../../lib/store";
+import { getFbaDaysOfSupply, calculateShipSuggestion } from "../../lib/fbaHelpers";
+import { Link } from "react-router-dom";
 import {
     Package, Truck, CheckCircle, Plus, Printer,
     ArrowRight, Box, AlertTriangle, FileText,
     Calendar, MapPin, Search, ChevronRight, X,
-    Calculator, Info
+    Calculator, Info, TrendingUp, AlertCircle
 } from "lucide-react";
 import { cn, getDriveDirectLink } from "../../lib/utils";
 
-// Mock FBA Locations
 const FBA_LOCATIONS = ["CLT2", "LAX9", "AVP1", "TEB9", "GYR3"];
 
 export default function FBAShipmentTab() {
@@ -25,37 +26,59 @@ export default function FBAShipmentTab() {
 
     // --- Seasonality & Overrides ---
     const [isHighSeason, setIsHighSeason] = useState(false);
+    const [targetDays, setTargetDays] = useState(60);
     const [overrides, setOverrides] = useState({}); // { sku: number }
 
     // --- Logic: Suggestions ---
     const suggestions = useMemo(() => {
         return products.map(p => {
-            const velocity = p.velocity || 0;
-            const fbaStock = p.fbaStock || 0;
-            const inbound = p.inbound || 0;
-            const stock = p.localStock || 0;
-
-            // FBA Days = FBA Stock / Velocity
-            const fbaDays = velocity > 0 ? Math.round(fbaStock / velocity) : 999;
-
-            // Suggested = (AvgDaily * 60) - FBA - Inbound
-            // Apply Seasonality (1.5x) if high season
-            const multiplier = isHighSeason ? 1.5 : 1;
-            let suggested = Math.round((velocity * multiplier * 60) - fbaStock - inbound);
-            if (suggested < 0) suggested = 0;
-
-            // Cap at Local Stock
-            const maxShip = stock;  // Available in local warehouse
+            const fbaDaysObj = getFbaDaysOfSupply(p);
+            const multiplier = isHighSeason ? 1.5 : 1.0;
+            const shipSugg = calculateShipSuggestion(p, multiplier, targetDays);
 
             return {
                 ...p,
-                stock,
-                fbaDays,
-                suggested,
-                maxShip
+                fbaBadge: fbaDaysObj,
+                shipInfo: shipSugg
             };
         });
-    }, [products, isHighSeason]);
+    }, [products, isHighSeason, targetDays]);
+
+    // Sorting: Actionable (qty>0) -> Worst Health (priority 0 to 4) -> Stock ASC
+    const sortedSuggestions = useMemo(() => {
+        return [...suggestions].sort((a, b) => {
+            const aAction = a.shipInfo.actionable ? 1 : 0;
+            const bAction = b.shipInfo.actionable ? 1 : 0;
+            if (aAction !== bAction) return bAction - aAction; // Actionable first
+
+            if (a.fbaBadge.sortPriority !== b.fbaBadge.sortPriority) {
+                return a.fbaBadge.sortPriority - b.fbaBadge.sortPriority; // Lower priority (worse health) first
+            }
+
+            return (a.fbaStock || 0) - (b.fbaStock || 0); // ASC stock
+        });
+    }, [suggestions]);
+
+    const allSuggestionsZero = suggestions.every(p => p.shipInfo.qty === 0);
+    const noSalesData = suggestions.every(p => !p.dailySales7d);
+    const noLocalStock = suggestions.every(p => !p.localStock);
+
+    // --- Summary Cards Logic ---
+    const draftCount = fbaShipments.filter(s => s.status === 'draft' || s.status === 'WORKING').length;
+    const shippedCount = fbaShipments.filter(s => s.status === 'shipped' || s.status === 'SHIPPED').length;
+    // VERY rough mock for this month shipped, using existing fbaShipments data
+    const shippedThisMonthUnits = fbaShipments
+        .filter(s => (s.status === 'shipped' || s.status === 'SHIPPED' || s.status === 'closed' || s.status === 'CLOSED'))
+        .reduce((sum, s) => sum + (s.totalUnits || 0), 0);
+        
+    // Generate Shipment Management Filter counts
+    const filterCounts = {
+        all: fbaShipments.length,
+        draft: draftCount,
+        shipped: shippedCount,
+        closed: fbaShipments.filter(s => s.status === 'closed' || s.status === 'CLOSED').length
+    };
+    const [activeFilter, setActiveFilter] = useState('all');
 
     // --- Handlers ---
 
@@ -77,14 +100,11 @@ export default function FBAShipmentTab() {
     const updateDraftItem = (sku, updates) => {
         setDraftItems(prev => prev.map(item => {
             if (item.sku !== sku) return item;
-
             const newItem = { ...item, ...updates };
-
             // Auto-calc Qty if Case Packed
             if (newItem.mode === 'CASE') {
                 newItem.qty = newItem.unitsPerBox * newItem.numBoxes;
             }
-
             return newItem;
         }));
     };
@@ -101,7 +121,7 @@ export default function FBAShipmentTab() {
             name: planName,
             destination: destination,
             items: draftItems,
-            status: 'WORKING',
+            status: 'draft',
             createdDate: new Date().toISOString(),
             totalUnits: draftItems.reduce((a, b) => a + b.qty, 0)
         });
@@ -109,51 +129,136 @@ export default function FBAShipmentTab() {
         // Reset
         setDraftItems([]);
         setPlanName(`FBA - ${new Date().toISOString().slice(0, 10)}`);
-        // Maybe scroll to bottom or show toast?
+        
+        // Scroll to shipment management section
+        document.getElementById("shipment-management")?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    const scrollToDraft = () => {
+         document.getElementById("draft-planner")?.scrollIntoView({ behavior: 'smooth' });
     };
 
     // --- Render Helpers ---
 
     const renderPlanner = () => (
-        <div className="space-y-8 animate-in fade-in">
+        <div className="space-y-8 animate-in fade-in pb-24 relative">
+            
+            {/* Top Summary Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center text-amber-600">
+                        <Package className="w-6 h-6" />
+                    </div>
+                    <div>
+                        <p className="text-sm font-bold text-gray-500 uppercase">Lô đang chuẩn bị</p>
+                        <h3 className="text-2xl font-black text-gray-900">{draftCount}</h3>
+                    </div>
+                </div>
+                <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center text-blue-600">
+                        <Truck className="w-6 h-6" />
+                    </div>
+                    <div>
+                        <p className="text-sm font-bold text-gray-500 uppercase">Đang vận chuyển</p>
+                        <h3 className="text-2xl font-black text-gray-900">{shippedCount}</h3>
+                    </div>
+                </div>
+                <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center text-green-600">
+                        <TrendingUp className="w-6 h-6" />
+                    </div>
+                    <div>
+                        <p className="text-sm font-bold text-gray-500 uppercase">Tổng SP đã gửi tháng này</p>
+                        <h3 className="text-2xl font-black text-gray-900">{shippedThisMonthUnits.toLocaleString()}</h3>
+                    </div>
+                </div>
+            </div>
 
             {/* ZONE 1: RESTOCK SUGGESTIONS */}
             <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="p-5 border-b border-gray-100 bg-orange-50/30 flex justify-between items-center">
+                <div className="p-5 border-b border-gray-100 bg-white flex justify-between items-center">
                     <div>
                         <h2 className="font-bold text-lg text-gray-900 flex items-center gap-2">
-                            <Calculator className="w-5 h-5 text-orange-500" /> Gợi Ý Nhập Kho
+                            <Box className="w-5 h-5 text-indigo-500" /> Gợi Ý Gửi FBA
                         </h2>
-                        <p className="text-xs text-gray-500">Dựa trên mục tiêu 60 ngày & tốc độ bán.</p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-gray-500">Mục tiêu:</span>
+                        <select 
+                            className="bg-gray-50 border border-gray-200 text-sm font-bold rounded-lg px-2 py-1 outline-none"
+                            value={targetDays}
+                            onChange={e => setTargetDays(Number(e.target.value))}
+                        >
+                            <option value={30}>30 Ngày</option>
+                            <option value={60}>60 Ngày</option>
+                            <option value={90}>90 Ngày</option>
+                        </select>
                         <label className="text-sm font-bold text-gray-700 flex items-center gap-2 cursor-pointer select-none bg-white px-3 py-1.5 rounded-lg border border-gray-200 hover:border-orange-400 transition-colors shadow-sm">
                             <input
                                 type="checkbox"
                                 checked={isHighSeason}
                                 onChange={e => setIsHighSeason(e.target.checked)}
-                                className="w-4 h-4 text-orange-600 rounded focus:ring-orange-500" // Simple checkbox for now
+                                className="w-4 h-4 text-orange-600 rounded focus:ring-orange-500"
                             />
                             🔥 Mùa Cao Điểm (x1.5)
                         </label>
                     </div>
                 </div>
+
+                {/* Suggestions Warning Banner */}
+                {allSuggestionsZero && (
+                    <div className="bg-amber-50 border-l-4 border-amber-400 p-4 m-4 rounded-r-lg mb-4 flex items-start gap-4">
+                        <AlertTriangle className="w-6 h-6 text-amber-500 shrink-0 mt-0.5" />
+                        <div>
+                            <p className="font-semibold text-amber-900 text-sm">
+                                Chưa thể gợi ý số lượng gửi FBA tự động
+                            </p>
+                            <p className="text-sm text-amber-700 mt-1 leading-relaxed">
+                                {noSalesData && "• Chưa có đủ dữ liệu bán hàng từ Amazon. "}
+                                {noLocalStock && "• Tồn kho local = 0, hiện không có sẵn hàng hóa để đóng gói gửi đi. "}
+                                {!noSalesData && noLocalStock && "• Bạn cần tiến hành sản xuất hoặc nhập kho thêm hàng hóa trước khi có thể gửi FBA. "}
+                            </p>
+                            <div className="flex gap-4 mt-3">
+                                {noLocalStock && (
+                                    <Link to="/production" className="text-sm font-bold text-indigo-700 hover:underline flex items-center gap-1">
+                                        Sản xuất hàng <ArrowRight className="w-4 h-4" />
+                                    </Link>
+                                )}
+                                <Link to="/settings" className="text-sm font-bold text-indigo-700 hover:underline flex items-center gap-1">
+                                    Kiểm tra kết nối Amazon <ArrowRight className="w-4 h-4" />
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
-                        <thead className="bg-gray-50 text-xs text-gray-500 uppercase font-bold">
+                        <thead className="bg-gray-50 text-xs text-gray-500 uppercase font-bold border-y border-gray-200">
                             <tr>
                                 <th className="p-4">Sản Phẩm</th>
                                 <th className="p-4 text-center">Tốc Độ Bán</th>
                                 <th className="p-4 text-center">Tồn FBA</th>
+                                <th className="p-4 text-center">Sức Khỏe FBA</th>
                                 <th className="p-4 text-center">Kho Local</th>
-                                <th className="p-4 text-center bg-orange-50/50 text-orange-700">Gợi Ý Gửi</th>
+                                <th className="p-4 text-center">Gợi Ý Gửi</th>
                                 <th className="p-4 text-right">Thao Tác</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
-                            {suggestions.map(p => (
-                                <tr key={p.sku} className="hover:bg-gray-50 transition-colors">
+                            {sortedSuggestions.map(p => {
+                                const isDrafted = draftItems.some(i => i.sku === p.sku);
+                                const outOfLocal = p.localStock === 0;
+
+                                return (
+                                <tr key={p.sku} className={cn(
+                                    "hover:bg-gray-50 transition-colors",
+                                    p.shipInfo.actionable ? "bg-white border-l-4 border-l-green-500" :
+                                    (p.fbaStock === 0 && outOfLocal) ? "bg-gray-50/50 border-l-4 border-l-red-500 opacity-90" :
+                                    "bg-white border-l-4 border-l-transparent"
+                                )}>
                                     <td className="p-4">
                                         <div className="flex items-center gap-3">
                                             <div className="w-10 h-10 rounded bg-gray-100 flex-shrink-0 overflow-hidden border border-gray-200">
@@ -165,68 +270,115 @@ export default function FBAShipmentTab() {
                                             </div>
                                         </div>
                                     </td>
-                                    <td className="p-4 text-center text-gray-600">{p.velocity}</td>
+                                    
                                     <td className="p-4 text-center">
-                                        <span className={cn(
-                                            "px-2 py-1 rounded font-bold text-xs",
-                                            p.fbaDays < 15 ? "bg-red-100 text-red-700" :
-                                                p.fbaDays < 30 ? "bg-yellow-100 text-yellow-700" : "bg-green-100 text-green-700"
-                                        )}>
-                                            {p.fbaDays} ngày
+                                        {p.dailySales7d > 0 ? (
+                                            <span className="font-bold text-gray-700">{p.dailySales7d} / ngày</span>
+                                        ) : (
+                                            <span className="text-gray-400">— <span className="text-[10px]">(chờ data)</span></span>
+                                        )}
+                                    </td>
+                                    
+                                    <td className="p-4 text-center">
+                                        <span className="font-bold text-gray-900 tabular-nums text-lg">{p.fbaStock}</span>
+                                    </td>
+
+                                    <td className="p-4 text-center">
+                                        <div className="flex flex-col items-center">
+                                            <span className={cn(
+                                                "px-2 py-1 rounded font-bold text-[10px] uppercase",
+                                                p.fbaBadge.color === 'red' ? "bg-red-100 text-red-700" :
+                                                p.fbaBadge.color === 'amber' ? "bg-amber-100 text-amber-700" :
+                                                p.fbaBadge.color === 'green' ? "bg-green-100 text-green-700" :
+                                                "bg-blue-100 text-blue-700"
+                                            )}>
+                                                {p.fbaBadge.display}
+                                            </span>
+                                            {p.fbaBadge.sublabel && <span className="text-[10px] text-gray-500 mt-1 font-bold">{p.fbaBadge.sublabel}</span>}
+                                        </div>
+                                    </td>
+
+                                    <td className="p-4 text-center">
+                                        <span className={cn("font-bold text-lg tabular-nums", outOfLocal ? "text-gray-400" : "text-gray-800")}>
+                                            {p.localStock}
                                         </span>
-                                        <div className="text-[10px] text-gray-400 mt-1">{p.fbaStock} cái</div>
                                     </td>
-                                    <td className="p-4 text-center font-bold text-gray-700">{p.maxShip}</td>
-                                    <td className="p-4 text-center bg-orange-50/30">
-                                        <input
-                                            type="number"
-                                            className="w-20 p-1 border border-orange-200 rounded text-center font-bold text-orange-700 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
-                                            value={overrides[p.sku] !== undefined ? overrides[p.sku] : p.suggested}
-                                            onChange={e => setOverrides(prev => ({ ...prev, [p.sku]: Number(e.target.value) }))}
-                                        />
+
+                                    <td className="p-4 text-center">
+                                        {p.shipInfo.qty > 0 ? (
+                                            <div className="tooltip cursor-help inline-block" title={p.shipInfo.reason}>
+                                                <span className={cn("font-black text-xl tabular-nums", p.shipInfo.isEstimate ? "text-amber-500" : "text-green-600")}>
+                                                    {p.shipInfo.isEstimate && "~"}{p.shipInfo.qty}
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="tooltip cursor-help inline-block" title={p.shipInfo.reason}>
+                                                <span className="font-bold text-gray-300 text-xl">—</span>
+                                            </div>
+                                        )}
                                     </td>
+
                                     <td className="p-4 text-right">
-                                        <button
-                                            onClick={() => {
-                                                const qtyToAdd = overrides[p.sku] !== undefined ? overrides[p.sku] : p.suggested;
-                                                addToPlan(p, qtyToAdd > 0 ? qtyToAdd : 0);
-                                            }}
-                                            disabled={draftItems.some(i => i.sku === p.sku)}
-                                            className="text-xs font-bold bg-white border border-gray-300 hover:border-blue-500 hover:text-blue-600 text-gray-600 px-3 py-1.5 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                                        >
-                                            {draftItems.some(i => i.sku === p.sku) ? "Đã Chọn" : "+ Thêm Vào"}
-                                        </button>
+                                        {p.shipInfo.qty > 0 ? (
+                                            <button
+                                                onClick={() => addToPlan(p, p.shipInfo.qty)}
+                                                disabled={isDrafted}
+                                                className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
+                                            >
+                                                {isDrafted ? "Đã Chọn" : "Thêm vào lô gửi"}
+                                            </button>
+                                        ) : (
+                                            outOfLocal ? (
+                                                <div className="tooltip" title="Cần sản xuất trước">
+                                                    <button disabled className="text-xs font-bold bg-gray-100 text-gray-400 px-4 py-2 rounded-lg cursor-not-allowed">
+                                                        Thêm vào lô gửi
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    onClick={() => addToPlan(p, 0)}
+                                                    disabled={isDrafted}
+                                                    className="text-xs font-bold bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 px-4 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                                                >
+                                                    {isDrafted ? "Đã Chọn" : "Gửi thủ công"}
+                                                </button>
+                                            )
+                                        )}
                                     </td>
                                 </tr>
-                            ))}
+                            )})}
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            {/* ZONE 2: CURRENT WORKING PLAN */}
+            {/* ZONE 2: CURRENT WORKING PLAN (When drafting) */}
             {draftItems.length > 0 && (
-                <div className="bg-white border border-gray-200 rounded-xl shadow-lg border-t-4 border-t-blue-500 animate-in slide-in-from-bottom-4">
-                    <div className="p-5 border-b border-gray-100 flex justify-between items-start">
+                <div id="draft-planner" className="bg-white border border-gray-200 rounded-xl shadow-xl animate-in slide-in-from-bottom-4 relative">
+                    {/* Header line */}
+                    <div className="h-1 w-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-t-xl absolute top-0 left-0"></div>
+                    
+                    <div className="p-5 border-b border-gray-100 flex justify-between items-start mt-1">
                         <div>
-                            <h2 className="font-bold text-xl text-gray-900">Kế Hoạch Đóng Gói (Nháp)</h2>
-                            <p className="text-sm text-gray-500">Cấu hình đóng thùng & chốt số lượng.</p>
+                            <h2 className="font-bold text-xl text-gray-900 flex items-center gap-2"><Package className="w-5 h-5 text-indigo-600"/> Đang Soạn Lô Hàng FBA Mới</h2>
+                            <p className="text-sm text-gray-500">Bổ sung ngay thông tin đóng gói cho các sản phẩm đã chọn bên trên.</p>
                         </div>
-                        <div className="flex gap-4 items-center">
+                        <div className="flex gap-4 items-center bg-gray-50 p-3 rounded-xl border border-gray-100">
                             <div className="text-right">
-                                <label className="block text-[10px] font-bold text-gray-400 uppercase">Kho Đích</label>
+                                <label className="block text-[10px] font-bold text-gray-500 uppercase">Kho Đích</label>
                                 <select
-                                    className="border border-gray-200 rounded p-1 text-sm font-bold"
+                                    className="border border-gray-300 rounded-lg py-1.5 px-3 text-sm font-bold bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
                                     value={destination}
                                     onChange={e => setDestination(e.target.value)}
                                 >
                                     {FBA_LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}
                                 </select>
                             </div>
-                            <div className="text-right">
-                                <label className="block text-[10px] font-bold text-gray-400 uppercase">Tên Lô Hàng</label>
+                            <div className="h-8 w-px bg-gray-300"></div>
+                            <div className="text-left">
+                                <label className="block text-[10px] font-bold text-gray-500 uppercase">Tên Lô Hàng</label>
                                 <input
-                                    className="border border-gray-200 rounded p-1 text-sm font-bold w-48"
+                                    className="border border-gray-300 rounded-lg py-1.5 px-3 text-sm font-bold w-56 bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
                                     value={planName}
                                     onChange={e => setPlanName(e.target.value)}
                                 />
@@ -236,12 +388,12 @@ export default function FBAShipmentTab() {
 
                     <div className="p-0 overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="bg-gray-50 text-xs text-gray-500 uppercase font-bold">
+                            <thead className="bg-white text-xs text-gray-500 uppercase font-bold border-b border-gray-200">
                                 <tr>
                                     <th className="p-4">SKU</th>
                                     <th className="p-4">Quy Cách</th>
                                     <th className="p-4 w-32">Cấu Hình</th>
-                                    <th className="p-4 w-24">Tổng Unit</th>
+                                    <th className="p-4 w-28 text-center">Tổng SP</th>
                                     <th className="p-4 w-32">KT Thùng (cm)</th>
                                     <th className="p-4 w-24 text-right">Tổng KL</th>
                                     <th className="p-4 text-right"></th>
@@ -254,18 +406,18 @@ export default function FBAShipmentTab() {
                                     const totalWeight = (item.numBoxes * item.boxWeight).toFixed(1);
 
                                     return (
-                                        <tr key={item.sku} className="group">
-                                            <td className="p-4 font-bold text-gray-800">
-                                                {prod.name}
-                                                <div className="text-xs text-gray-400 font-mono font-normal">{item.sku}</div>
+                                        <tr key={item.sku} className="group hover:bg-gray-50/50">
+                                            <td className="p-4">
+                                                <span className="font-bold text-gray-800 block truncate max-w-[200px]">{prod.name}</span>
+                                                <span className="text-xs text-gray-400 font-mono font-normal block">{item.sku}</span>
                                             </td>
                                             <td className="p-4">
                                                 <select
-                                                    className="border border-gray-200 rounded p-1 text-xs"
+                                                    className="border border-gray-300 rounded-lg p-1.5 text-xs bg-white outline-none focus:ring-2 focus:ring-indigo-300"
                                                     value={item.mode}
                                                     onChange={e => updateDraftItem(item.sku, { mode: e.target.value })}
                                                 >
-                                                    <option value="CASE">Nguyên Thùng (Case)</option>
+                                                    <option value="CASE">Nguyên Thùng</option>
                                                     <option value="INDIVIDUAL">Hàng Lẻ</option>
                                                 </select>
                                             </td>
@@ -273,70 +425,60 @@ export default function FBAShipmentTab() {
                                                 {item.mode === 'CASE' ? (
                                                     <div className="flex gap-2 items-center">
                                                         <div className="space-y-0.5">
-                                                            <span className="text-[10px] text-gray-400 block">SL/Thùng</span>
+                                                            <span className="text-[10px] text-gray-400 block whitespace-nowrap">SL/Thùng</span>
                                                             <input
                                                                 type="number"
-                                                                className="w-16 border border-gray-200 rounded p-1 text-center font-bold"
+                                                                className="w-14 border border-gray-300 rounded p-1 text-center font-bold outline-none focus:border-indigo-400"
                                                                 value={item.unitsPerBox}
                                                                 onChange={e => updateDraftItem(item.sku, { unitsPerBox: Number(e.target.value) })}
                                                             />
                                                         </div>
-                                                        <span className="text-gray-400 mt-4">x</span>
+                                                        <span className="text-gray-400 font-bold mt-4">×</span>
                                                         <div className="space-y-0.5">
-                                                            <span className="text-[10px] text-gray-400 block">Số Thùng</span>
+                                                            <span className="text-[10px] text-gray-400 block whitespace-nowrap">Số Thùng</span>
                                                             <input
                                                                 type="number"
-                                                                className="w-12 border border-blue-200 rounded p-1 text-center font-bold text-blue-600 bg-blue-50"
+                                                                className="w-14 border border-indigo-200 rounded p-1 text-center font-bold text-indigo-700 bg-indigo-50 outline-none focus:ring-2 focus:ring-indigo-300"
                                                                 value={item.numBoxes}
                                                                 onChange={e => updateDraftItem(item.sku, { numBoxes: Number(e.target.value) })}
                                                             />
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="text-xs text-gray-400 italic py-3">Nhập tay</div>
+                                                    <div className="text-xs text-gray-400 italic py-3 text-center bg-gray-50 rounded border border-gray-200 border-dashed">Nhập tay số lượng</div>
                                                 )}
                                             </td>
                                             <td className="p-4">
                                                 <input
                                                     type="number"
                                                     className={cn(
-                                                        "w-20 border rounded p-1 text-center font-bold text-lg",
-                                                        item.qty > stock ? "border-red-500 text-red-600" : "border-gray-200 text-gray-900",
-                                                        item.mode === 'CASE' && "bg-gray-100"
+                                                        "w-full border rounded-lg p-2 text-center font-bold text-xl outline-none focus:ring-2",
+                                                        item.qty > stock ? "border-red-400 text-red-600 focus:ring-red-200 bg-red-50" : "border-gray-300 text-gray-900 focus:ring-indigo-200",
+                                                        item.mode === 'CASE' && "bg-gray-100 text-gray-600 border-transparent shadow-inner opacity-80"
                                                     )}
                                                     value={item.qty}
                                                     readOnly={item.mode === 'CASE'}
                                                     onChange={e => updateDraftItem(item.sku, { qty: Number(e.target.value) })}
                                                 />
                                                 {item.qty > stock && (
-                                                    <div className="text-[10px] text-red-500 font-bold mt-1">
-                                                        Max: {stock}
+                                                    <div className="text-[10px] text-red-500 font-bold mt-1 text-center">
+                                                        Vượt quá số dư ({stock})
                                                     </div>
                                                 )}
                                             </td>
-                                            <td className="p-4 space-y-1">
-                                                <input
-                                                    placeholder="kg/box"
-                                                    className="w-full text-xs border border-gray-200 rounded p-1"
-                                                    value={item.boxWeight || ''}
-                                                    onChange={e => updateDraftItem(item.sku, { boxWeight: Number(e.target.value) })}
-                                                />
-                                                <input
-                                                    placeholder="L x W x H"
-                                                    className="w-full text-xs border border-gray-200 rounded p-1"
-                                                    value={item.boxDim}
-                                                    onChange={e => updateDraftItem(item.sku, { boxDim: e.target.value })}
-                                                />
+                                            <td className="p-4 space-y-1.5 w-32">
+                                                <div className="relative">
+                                                     <input placeholder="kg/box" className="w-full text-xs border border-gray-300 rounded-md p-1.5 outline-none focus:border-indigo-400 pr-5" value={item.boxWeight || ''} onChange={e => updateDraftItem(item.sku, { boxWeight: Number(e.target.value) })}/>
+                                                     <span className="absolute right-2 top-1.5 text-[10px] text-gray-400 font-bold">kg</span>
+                                                </div>
+                                                <input placeholder="Ex: 50x40x30" className="w-full text-xs border border-gray-300 rounded-md p-1.5 outline-none focus:border-indigo-400 font-mono tracking-tighter" value={item.boxDim} onChange={e => updateDraftItem(item.sku, { boxDim: e.target.value })}/>
                                             </td>
-                                            <td className="p-4 text-right font-mono text-gray-600">
-                                                {item.mode === 'CASE' ? `${totalWeight} kg` : '-'}
-                                                <div className="text-[10px] text-gray-400">{item.mode === 'CASE' ? `${(item.numBoxes * 0.05).toFixed(2)} cbm` : ''}</div>
+                                            <td className="p-4 text-right font-mono text-gray-600 font-medium">
+                                                {item.mode === 'CASE' ? <span className="text-gray-900 font-bold">{totalWeight} <span className="text-xs text-gray-500">kg</span></span> : '-'}
+                                                <div className="text-[10px] text-gray-400 mt-1">{item.mode === 'CASE' ? `${(item.numBoxes * 0.05).toFixed(2)} cbm` : ''}</div>
                                             </td>
                                             <td className="p-4 text-right">
-                                                <button
-                                                    onClick={() => removeFromPlan(item.sku)}
-                                                    className="text-gray-400 hover:text-red-500"
-                                                >
+                                                <button onClick={() => removeFromPlan(item.sku)} className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
                                                     <X className="w-5 h-5" />
                                                 </button>
                                             </td>
@@ -346,21 +488,20 @@ export default function FBAShipmentTab() {
                             </tbody>
                             <tfoot className="bg-gray-50 border-t border-gray-200">
                                 <tr>
-                                    <td colSpan={3} className="p-4 text-right font-bold text-gray-600 uppercase text-xs">Tổng Dự Kiến</td>
-                                    <td className="p-4 font-bold text-xl text-blue-600">
-                                        {draftItems.reduce((a, b) => a + b.qty, 0)} <span className="text-sm text-gray-500 font-normal">cái</span>
+                                    <td colSpan={3} className="p-4 text-right font-bold text-gray-600 uppercase text-xs">Tổng số lượng gửi dự kiến</td>
+                                    <td className="p-4 font-black text-2xl text-indigo-700 text-center bg-indigo-50/50 tabular-nums">
+                                        {draftItems.reduce((a, b) => a + b.qty, 0)} <span className="text-sm font-bold text-indigo-400">cái</span>
                                     </td>
                                     <td colSpan={3} className="p-4 text-right">
                                         <button
                                             onClick={handleCreateShipment}
                                             disabled={draftItems.some(i => {
                                                 const prod = products.find(p => p.sku === i.sku);
-                                                const stock = prod?.localStock || 0;
-                                                return i.qty > stock;
+                                                return i.qty > (prod?.localStock || 0);
                                             })}
-                                            className="bg-orange-500 hover:bg-orange-600 text-white px-6 py-3 rounded-lg font-bold shadow-lg shadow-orange-200 flex items-center gap-2 ml-auto disabled:opacity-50 disabled:cursor-not-allowed"
+                                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-indigo-200 flex items-center gap-2 ml-auto disabled:opacity-50 disabled:cursor-not-allowed text-sm transition-all"
                                         >
-                                            <Truck className="w-5 h-5" /> Tạo Kế Hoạch Gửi
+                                            <Truck className="w-5 h-5" /> Lưu Thành Lô Hàng
                                         </button>
                                     </td>
                                 </tr>
@@ -371,62 +512,169 @@ export default function FBAShipmentTab() {
             )}
 
             {/* ZONE 3: SHIPMENT MANAGEMENT */}
-            <div className="pt-8 border-t border-gray-200">
-                <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
-                    <Box className="w-5 h-5" /> Lịch Sử Lô Hàng
-                </h3>
+            <div id="shipment-management" className="pt-4 border-t-2 border-dashed border-gray-200 mt-8 scroll-m-8">
+                <div className="flex justify-between items-end mb-6">
+                    <div>
+                        <h3 className="font-bold text-2xl text-gray-900 flex items-center gap-3">
+                            <Box className="w-6 h-6 text-gray-800" /> Danh sách lô gửi FBA
+                        </h3>
+                        <p className="text-sm text-gray-500 mt-1">Quản lý vòng đời tiến độ của các lô hàng gửi sang Amazon.</p>
+                    </div>
+                    
+                    {/* Fake filters matching the spec logic conceptually */}
+                    <div className="flex gap-2">
+                        {['all', 'draft', 'shipped', 'closed'].map(f => (
+                            <button
+                                key={f}
+                                onClick={() => setActiveFilter(f)}
+                                className={cn(
+                                    "px-4 py-2 font-bold text-sm rounded-xl border transition-all",
+                                    activeFilter === f ? "bg-gray-900 text-white border-transparent shadow" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:border-gray-300"
+                                )}
+                            >
+                                {f === 'all' ? "Tất cả" : f === 'draft' ? "Nháp / Đang CBP" : f === 'shipped' ? "Đã gửi" : "Đã nhận"}
+                                <span className={cn("ml-2 text-xs py-0.5 px-2 rounded-full", activeFilter === f ? "bg-white/20 text-white" : "bg-gray-100 text-gray-500")}>{filterCounts[f]}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
 
                 {fbaShipments.length === 0 ? (
-                    <div className="bg-gray-50 rounded-xl p-8 text-center text-gray-400 border border-gray-200 border-dashed">
-                        Chưa có lô hàng nào.
+                    <div className="bg-gray-50 rounded-2xl p-12 text-center text-gray-500 border-2 border-gray-200 border-dashed flex flex-col items-center">
+                        <Package className="w-12 h-12 text-gray-300 mb-4" />
+                        <p className="font-bold text-lg text-gray-700">Chưa có lô hàng FBA nào</p>
+                        <p className="text-sm">Bắt đầu bằng cách bấm "Thêm vào lô gửi" từ danh sách gợi ý phía trên.</p>
                     </div>
                 ) : (
-                    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm flex flex-col">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left min-w-[700px]">
-                                <thead className="bg-gray-50 text-xs text-gray-500 uppercase font-bold">
-                                    <tr>
-                                        <th className="p-4">Mã Lô</th>
-                                        <th className="p-4">Tên</th>
-                                        <th className="p-4">Kho Đích</th>
-                                        <th className="p-4 text-center">SL (Cái)</th>
-                                        <th className="p-4 text-center">Trạng Thái</th>
-                                        <th className="p-4 text-right">Chi Tiết</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {fbaShipments.map(s => (
-                                        <tr key={s.id} className="hover:bg-blue-50/50 transition-colors group cursor-pointer" onClick={() => { setSelectedShipment(s); setView("DETAIL"); }}>
-                                            <td className="p-4 font-mono font-bold text-gray-700">{s.id}</td>
-                                            <td className="p-4">
-                                                <p className="font-bold text-gray-900">{s.name}</p>
-                                                <p className="text-xs text-gray-400">{new Date(s.createdDate).toLocaleDateString()}</p>
-                                            </td>
-                                            <td className="p-4">
-                                                <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs font-bold">{s.destination}</span>
-                                            </td>
-                                            <td className="p-4 text-center font-bold text-gray-900">{s.totalUnits}</td>
-                                            <td className="p-4 text-center">
-                                                <span className={cn(
-                                                    "px-2 py-1 rounded text-[10px] uppercase font-bold",
-                                                    s.status === 'WORKING' ? "bg-orange-100 text-orange-700" :
-                                                        s.status === 'SHIPPED' ? "bg-blue-100 text-blue-700" :
-                                                            "bg-green-100 text-green-700"
-                                                )}>
-                                                    {s.status}
-                                                </span>
-                                            </td>
-                                            <td className="p-4 text-right">
-                                                <ChevronRight className="w-5 h-5 text-gray-300 group-hover:text-blue-500" />
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                    <div className="space-y-4">
+                        {fbaShipments
+                            .filter(s => {
+                                if (activeFilter === 'all') return true;
+                                if (activeFilter === 'draft') return s.status === 'draft' || s.status === 'WORKING';
+                                if (activeFilter === 'shipped') return s.status === 'shipped' || s.status === 'SHIPPED';
+                                if (activeFilter === 'closed') return s.status === 'closed' || s.status === 'CLOSED';
+                                return true;
+                            })
+                            .map(s => {
+                            const isDraft = s.status === 'draft' || s.status === 'WORKING';
+                            const isShipped = s.status === 'shipped' || s.status === 'SHIPPED';
+                            return (
+                            <div key={s.id} className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+                                <div className="p-5 flex justify-between items-start bg-gray-50/50 border-b border-gray-100">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-3">
+                                            <h4 className="font-black text-lg text-gray-900">{s.name}</h4>
+                                            <span className="font-mono text-xs font-bold text-gray-400 bg-white border border-gray-200 px-2 py-0.5 rounded">{s.id}</span>
+                                            <span className={cn(
+                                                "px-2.5 py-1 rounded-md text-[10px] uppercase font-black tracking-wider shadow-sm",
+                                                isDraft ? "bg-gray-200 text-gray-700" :
+                                                isShipped ? "bg-blue-100 text-blue-700" : "bg-green-100 text-green-700"
+                                            )}>
+                                                {isDraft ? "Tạo nháp" : isShipped ? "Đã gửi" : "Đã nhận"}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-gray-500 font-medium">Kho đích: <span className="text-gray-800 font-bold">{s.destination}</span> • Ngày tạo: {new Date(s.createdDate).toLocaleDateString()}</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Tổng Số Lượng</span>
+                                        <span className="font-black text-2xl text-gray-800">{s.totalUnits} <span className="text-sm text-gray-400 font-bold">sp</span></span>
+                                    </div>
+                                </div>
+                                
+                                <div className="p-5">
+                                    <table className="w-full text-left text-xs mb-4">
+                                        <thead>
+                                            <tr className="text-gray-400 font-bold uppercase tracking-wider border-b border-gray-100">
+                                                <th className="pb-2">Sản Phẩm</th>
+                                                <th className="pb-2 text-center w-24">SL Gửi</th>
+                                                <th className="pb-2 text-center w-24">FBA Tạm</th>
+                                                <th className="pb-2 text-center w-24">Sau Gửi</th>
+                                                <th className="pb-2 text-center w-24"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-50">
+                                            {s.items.map((item, idx) => {
+                                                const product = products.find(p => p.sku === item.sku || p.id === item.productId) || {};
+                                                return (
+                                                <tr key={idx}>
+                                                    <td className="py-3">
+                                                        <span className="font-bold text-gray-700 block">{product.name || item.sku}</span>
+                                                    </td>
+                                                    <td className="py-3 text-center font-bold text-gray-900">{item.qty}</td>
+                                                    <td className="py-3 text-center text-gray-500">{product.fbaStock || 0}</td>
+                                                    <td className="py-3 text-center font-bold text-indigo-600 bg-indigo-50/30 rounded">{(product.fbaStock || 0) + item.qty}</td>
+                                                    <td className="py-3"></td>
+                                                </tr>
+                                                )
+                                            })}
+                                        </tbody>
+                                    </table>
+
+                                    <div className="flex items-center gap-3 pt-4 border-t border-gray-100">
+                                         {isDraft && (
+                                            <>
+                                                <button className="text-sm font-bold bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-5 py-2.5 rounded-xl transition-all shadow-sm">
+                                                    Chỉnh sửa
+                                                </button>
+                                                <button 
+                                                    onClick={() => {
+                                                        if(confirm("Xác nhận đã gửi lô hàng này đi? Số lượng sẽ bị trừ khỏi Kho Local và chuyển sang Inbound.")) {
+                                                            shipFBAShipment(s.id);
+                                                        }
+                                                    }}
+                                                    className="text-sm font-bold bg-gray-900 hover:bg-black text-white px-6 py-2.5 rounded-xl transition-all shadow-lg flex items-center gap-2"
+                                                >
+                                                    <CheckCircle className="w-4 h-4" /> Xác Nhận & Gửi Đi
+                                                </button>
+                                                <button className="text-sm font-bold text-red-500 hover:text-white hover:bg-red-500 border border-red-200 px-4 py-2.5 rounded-xl transition-all ml-auto focus:outline-none">
+                                                    Huỷ bỏ
+                                                </button>
+                                            </>
+                                        )}
+                                        {isShipped && (
+                                            <>
+                                                 <button 
+                                                    onClick={() => { setSelectedShipment(s); setView("DETAIL"); }}
+                                                    className="text-sm font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 px-5 py-2.5 rounded-xl transition-all flex items-center gap-2"
+                                                >
+                                                    <Search className="w-4 h-4" /> Xem Chi Tiết Đối Chiếu
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )})}
                     </div>
                 )}
             </div>
+
+            {/* Persistent Cart Indicator */}
+            {draftItems.length > 0 && (
+                <div className="fixed bottom-6 inset-x-0 mx-auto w-fit z-50 animate-in slide-in-from-bottom-10 fade-in duration-300">
+                    <div className="bg-indigo-900/90 backdrop-blur-md text-white px-6 py-3 rounded-full shadow-2xl border border-indigo-700/50 flex items-center gap-6">
+                        <div className="flex items-center gap-3">
+                            <div className="relative">
+                                <Package className="w-6 h-6 text-indigo-300" />
+                                <span className="absolute -top-1 -right-2 bg-red-500 text-white text-[10px] font-black w-4 h-4 flex justify-center items-center rounded-full leading-none shadow-sm shadow-red-500/50">
+                                    {draftItems.length}
+                                </span>
+                            </div>
+                            <div className="flex flex-col">
+                                <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-widest leading-tight">Đang soạn</span>
+                                <span className="text-sm font-black whitespace-nowrap">{draftItems.reduce((a,b)=>a+b.qty,0)} đơn vị</span>
+                            </div>
+                        </div>
+                        <div className="w-px h-8 bg-indigo-700/50"></div>
+                        <button 
+                            onClick={scrollToDraft}
+                            className="bg-white text-indigo-900 font-bold px-4 py-1.5 rounded-full text-xs hover:bg-indigo-50 transition-colors shadow-sm flex items-center gap-1"
+                        >
+                            Xem & Lưu Lô <ArrowRight className="w-3 h-3" />
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 
@@ -550,3 +798,4 @@ export default function FBAShipmentTab() {
         </div>
     );
 }
+

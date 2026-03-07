@@ -60,8 +60,8 @@ export const useStore = create((set, get) => ({
         try {
             const result = await api.loadInitialData();
             if (result.status === 'success') {
-                const { materials, products, bom, suppliers, purchaseOrders, fbaShipments, salesHistory, logs } = result.data;
-                console.log(`[Store] Loaded Data: Products=${products?.length}, BOM=${bom?.length}, Materials=${materials?.length}`);
+                const { materials, products, bom, suppliers, purchaseOrders, fbaShipments, salesHistory, amazonSalesHistory, logs } = result.data;
+                console.log(`[Store] Loaded Data: Products=${products?.length}, BOM=${bom?.length}, Materials=${materials?.length}, AmazonSales=${amazonSalesHistory?.length}`);
 
                 // Merge BOM into products
                 const enrichedProducts = products.map(p => ({
@@ -69,13 +69,23 @@ export const useStore = create((set, get) => ({
                     recipe: bom.filter(b => b.productSku === p.sku)
                 }));
 
+                // Merge amazonSalesHistory into salesHistory (normalize 'units' -> 'qty')
+                const normalizedAmazonSales = (amazonSalesHistory || []).map(r => ({
+                    date: r.date,
+                    asin: r.asin,
+                    sku: r.sku,
+                    qty: r.units || 0,
+                    note: 'Amazon CSV'
+                }));
+                const mergedSalesHistory = [...(salesHistory || []), ...normalizedAmazonSales];
+
                 set({
                     inventory: materials.map(m => ({ ...m, imageUrl: getDriveDirectLink(m.imageUrl) })),
                     products: enrichedProducts.map(p => ({ ...p, imageUrl: getDriveDirectLink(p.imageUrl) })),
                     suppliers,
                     purchaseOrders,
                     fbaShipments,
-                    salesHistory: salesHistory || [],
+                    salesHistory: mergedSalesHistory,
                     logs: logs || [],
                     lastSync: new Date().toISOString()
                 });
@@ -96,7 +106,7 @@ export const useStore = create((set, get) => ({
         try {
             const response = await api.loadInitialData();
             if (response.status === "success") {
-                const { materials, products, bom, suppliers, purchaseOrders, fbaShipments, salesHistory } = response.data;
+                const { materials, products, bom, suppliers, purchaseOrders, fbaShipments, salesHistory, amazonSalesHistory } = response.data;
 
                 // Merge BOM into products
                 const enrichedProducts = products.map(p => ({
@@ -104,13 +114,23 @@ export const useStore = create((set, get) => ({
                     recipe: bom.filter(b => b.productSku === p.sku)
                 }));
 
+                // Merge amazonSalesHistory into salesHistory
+                const normalizedAmazonSales = (amazonSalesHistory || []).map(r => ({
+                    date: r.date,
+                    asin: r.asin,
+                    sku: r.sku,
+                    qty: r.units || 0,
+                    note: 'Amazon CSV'
+                }));
+                const mergedSalesHistory = [...(salesHistory || []), ...normalizedAmazonSales];
+
                 set({
                     inventory: materials.map(m => ({ ...m, imageUrl: getDriveDirectLink(m.imageUrl) })),
                     products: enrichedProducts.map(p => ({ ...p, imageUrl: getDriveDirectLink(p.imageUrl) })),
                     suppliers,
                     purchaseOrders,
                     fbaShipments,
-                    salesHistory: salesHistory || [],
+                    salesHistory: mergedSalesHistory,
                     lastSync: new Date().toISOString()
                 });
             }
@@ -206,6 +226,77 @@ export const useStore = create((set, get) => ({
                 inventory: newInventory
             };
         });
+    },
+
+    // NEW: Unified Receive PO Items Action
+    receivePOItems: async (poId, receivedItems, markAsComplete) => {
+        set({ isLoading: true });
+        try {
+            // For real backend: const res = await api.receivePOItems(poId, receivedItems, markAsComplete);
+
+            set(state => {
+                const po = state.purchaseOrders.find(p => p.id === poId);
+                if (!po) return state;
+
+                // 1. Update Inventory for received items
+                const newInventory = state.inventory.map(invItem => {
+                    const incoming = receivedItems.find(i => i.materialId === invItem.id);
+                    if (incoming && incoming.receivedQty > 0) {
+                        return { ...invItem, stock: invItem.stock + incoming.receivedQty };
+                    }
+                    return invItem;
+                });
+
+                // 2. Update PO items with newly received quantities cumulatively
+                const updatedItems = po.items.map(item => {
+                    const incoming = receivedItems.find(i => i.materialId === item.materialId);
+                    if (incoming) {
+                        return {
+                            ...item,
+                            receivedQty: (item.receivedQty || 0) + incoming.receivedQty
+                        };
+                    }
+                    return item;
+                });
+
+                // 3. Determine if ALL items are fully received
+                const allReceived = updatedItems.every(i => i.receivedQty >= i.orderedQty);
+                const newStatus = (allReceived || markAsComplete) ? 'COMPLETED' : 'ORDERED'; // Could use 'PARTIAL' if you prefer, but sticking with ORDERED for now or PARTIAL if we design it.
+                // We'll use 'COMPLETED' or 'PARTIAL' (but 'PARTIAL' is not strictly in STATUS_Styles, we'll map ORDERED as active, but we can just leave it as ORDERED, or change it). Let's use ORDERED if not complete. Wait, the spec says "Đang nhận: amber badge (partial delivery)". Let's use 'PARTIAL' and add it to STATUS_Styles later!
+                const finalStatus = (allReceived || markAsComplete) ? 'COMPLETED' : (updatedItems.some(i => i.receivedQty > 0) ? 'PARTIAL' : 'ORDERED');
+
+                // 4. Log transaction
+                const newLog = {
+                    id: Date.now(),
+                    timestamp: new Date().toISOString(),
+                    type: 'IMPORT',
+                    items: receivedItems.map(i => ({ materialId: i.materialId, qty: i.receivedQty, note: `PO Receipt: ${poId}` })),
+                    reason: `PO Received: ${poId}`,
+                    staff: 'Staff User',
+                    totalQty: receivedItems.reduce((acc, curr) => acc + curr.receivedQty, 0)
+                };
+
+                return {
+                    inventory: newInventory,
+                    purchaseOrders: state.purchaseOrders.map(p =>
+                        p.id === poId ? {
+                            ...p,
+                            status: finalStatus,
+                            items: updatedItems,
+                            receivedDate: (allReceived || markAsComplete) ? new Date().toISOString().split('T')[0] : p.receivedDate
+                        } : p
+                    ),
+                    logs: [newLog, ...state.logs]
+                };
+            });
+
+            return { status: "success" };
+        } catch (err) {
+            console.error("Receive PO Failed:", err);
+            throw err;
+        } finally {
+            set({ isLoading: false });
+        }
     },
 
     addProductionLog: (logEntry) => {
@@ -469,22 +560,34 @@ export const useStore = create((set, get) => ({
 
             // 1. Deduct from Local 'localStock' and add to 'inbound'
             const newProducts = state.products.map(p => {
-                const itemInShipment = shipment.items.find(i => i.sku === p.sku);
+                const itemInShipment = shipment.items.find(i => i.sku === p.sku || i.productId === p.id); // Check sku or productId
                 if (itemInShipment) {
                     return {
                         ...p,
-                        localStock: (p.localStock || 0) - itemInShipment.qty,
+                        localStock: Math.max(0, (p.localStock || 0) - itemInShipment.qty),
                         inbound: (p.inbound || 0) + itemInShipment.qty
                     };
                 }
                 return p;
             });
 
+            // 2. We should also log this transaction
+            const newLog = {
+                id: Date.now(),
+                timestamp: new Date().toISOString(),
+                type: 'FBA_OUTBOUND',
+                items: shipment.items,
+                reason: `Shipped FBA: ${shipment.name || shipment.id}`,
+                staff: 'Staff User', // Placeholder for actual user session
+                totalQty: shipment.items.reduce((acc, curr) => acc + curr.qty, 0)
+            };
+
             return {
                 products: newProducts,
                 fbaShipments: state.fbaShipments.map(s =>
-                    s.id === id ? { ...s, status: 'SHIPPED', shippedDate: new Date().toISOString() } : s
-                )
+                    s.id === id ? { ...s, status: 'shipped', shippedDate: new Date().toISOString() } : s
+                ),
+                logs: [newLog, ...state.logs]
             };
         });
     },
@@ -497,12 +600,12 @@ export const useStore = create((set, get) => ({
 
             // 1. Deduct from 'inbound' and add to 'fbaStock'
             const newProducts = state.products.map(p => {
-                const itemRec = receivedItems.find(i => i.sku === p.sku);
+                const itemRec = receivedItems.find(i => i.sku === p.sku || i.productId === p.id);
                 if (itemRec) {
                     return {
                         ...p,
                         inbound: Math.max(0, (p.inbound || 0) - itemRec.qty), // Assuming full receipt removes from inbound
-                        fbaStock: (p.fbaStock || 0) + itemRec.receivedQty
+                        fbaStock: (p.fbaStock || 0) + (itemRec.receivedQty || itemRec.qty)
                     };
                 }
                 return p;
@@ -511,7 +614,7 @@ export const useStore = create((set, get) => ({
             return {
                 products: newProducts,
                 fbaShipments: state.fbaShipments.map(s =>
-                    s.id === id ? { ...s, status: 'CLOSED', items: receivedItems } : s
+                    s.id === id ? { ...s, status: 'closed', items: receivedItems } : s
                 )
             };
         });
@@ -573,7 +676,11 @@ export const useStore = create((set, get) => ({
                 set(state => {
                     const newProducts = state.products.map(p => {
                         const cleanProductAsin = String(p.asin || "").trim().toUpperCase();
-                        const order = orders.find(o => String(o.asin || "").trim().toUpperCase() === cleanProductAsin);
+                        // Match by ASIN if present in report, otherwise fallback to SKU if present
+                        const order = orders.find(o =>
+                            (o.asin && String(o.asin || "").trim().toUpperCase() === cleanProductAsin) ||
+                            (o.sku && String(o.sku || "").trim() === p.sku)
+                        );
                         if (order) {
                             result.updatedSKUs.push(p.sku);
                             return {
@@ -589,7 +696,9 @@ export const useStore = create((set, get) => ({
                         ...orders.map(o => ({
                             date: o.date || now,
                             asin: o.asin,
+                            sku: o.sku,
                             qty: o.qty,
+                            revenue: o.revenue || 0,
                             note: "Amazon Upload"
                         })),
                         ...state.salesHistory
@@ -600,7 +709,7 @@ export const useStore = create((set, get) => ({
                         salesHistory: newSalesHistory
                     };
                 });
-                return { status: "success", processed: res.processed, errors: res.errors };
+                return { status: "success", result };
             }
             return res;
         } catch (err) {
@@ -625,6 +734,56 @@ export const useStore = create((set, get) => ({
         } finally {
             set({ isLoading: false });
         }
+    },
+
+    // Update FBA Inventory from uploaded file (overwrite fbaStock by ASIN match)
+    updateFbaInventory: async (inventoryData) => {
+        // inventoryData: [{ asin, qty }]
+        const result = { matched: 0, unmatched: [], total: inventoryData.length, synced: false };
+
+        // 1. Optimistic local update first
+        const matchedProducts = [];
+        set(state => {
+            const newProducts = state.products.map(p => {
+                const cleanAsin = String(p.asin || "").trim().toUpperCase();
+                if (!cleanAsin) return p;
+
+                const match = inventoryData.find(d =>
+                    String(d.asin || "").trim().toUpperCase() === cleanAsin
+                );
+                if (match) {
+                    result.matched++;
+                    matchedProducts.push({ sku: p.sku, fbaStock: Number(match.qty) || 0 });
+                    return { ...p, fbaStock: Number(match.qty) || 0 };
+                }
+                return p;
+            });
+
+            // Find unmatched ASINs from the upload
+            const knownAsins = new Set(state.products.map(p => String(p.asin || "").trim().toUpperCase()).filter(Boolean));
+            inventoryData.forEach(d => {
+                const a = String(d.asin || "").trim().toUpperCase();
+                if (a && !knownAsins.has(a)) {
+                    result.unmatched.push(a);
+                }
+            });
+
+            return { products: newProducts };
+        });
+
+        // 2. Sync to Google Sheets — ONE single batch request (not 120 individual calls)
+        if (matchedProducts.length > 0) {
+            console.log(`🔄 Syncing ${matchedProducts.length} FBA stock updates in ONE batch request...`);
+            try {
+                const res = await api.updateFbaInventory(matchedProducts);
+                result.synced = res.status === 'success';
+                console.log(`✅ FBA batch sync result:`, res.status, res.message || '');
+            } catch (err) {
+                console.error('❌ FBA batch sync failed:', err.message);
+            }
+        }
+
+        return result;
     },
 
     revertSalesBatch: async (batchId) => {

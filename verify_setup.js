@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbwWE--zW3QpAiOedttL1pxiFEU5KpVID9vKjMNtUhAkJPYx9lSVsYx036qD3S2UEZ1s/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzQS4K7uo5YnJ7yEX2T-vHjXKfQOFhMKK1IUVAgYoXZsjcz7Ygu20oDVDl8BS6pkheP/exec";
 
 async function verify() {
     console.log("Verifying setup...");

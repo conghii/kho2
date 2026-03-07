@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbyvMfTOsqwdky-IcAithzS1f35a5w3OYlN2sUoVNvw_zOIo57QYbPVxJMkWtF5dCgdu/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzQS4K7uo5YnJ7yEX2T-vHjXKfQOFhMKK1IUVAgYoXZsjcz7Ygu20oDVDl8BS6pkheP/exec";
 
 async function testMiddle() {
     console.log("Testing ADD_SUPPLIER...");
