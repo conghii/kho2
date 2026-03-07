@@ -1,4 +1,4 @@
-export const API_URL = "https://script.google.com/macros/s/AKfycbwqcy1RX5e4jnDAblhIMyC-3qj0KSk_IUkt11viKsZEHkG0SqbH_J21uytQA9NakbY0/exec";
+export const API_URL = "https://script.google.com/macros/s/AKfycbwnT1M01GnATYTG7Lu5jDqQghYdikSvMtkgKbEahFfRwO-jbjLdaEfAco13LopYnYg/exec";
 
 /**
  * Helper to post data to Google Apps Script Web App
