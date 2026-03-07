@@ -219,6 +219,9 @@ function handleRequest(e) {
                 case "BULK_ADD_PRODUCTS":
                     result = bulkAddProducts(params);
                     break;
+                case "BULK_UPDATE_PRODUCTS":
+                    result = bulkUpdateProducts(params);
+                    break;
                 case "BULK_ADD_MATERIALS":
                     result = bulkAddMaterials(params);
                     break;
@@ -601,6 +604,42 @@ function bulkAddProducts(payload) {
     };
 }
 
+/**
+ * Bulk update products (specifically for FBA stock updates to avoid timeout)
+ */
+function bulkUpdateProducts(payload) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(SHEETS.PRODUCTS);
+    const arrUpdates = payload.updates;
+
+    if (!arrUpdates || !Array.isArray(arrUpdates)) {
+        return { status: "error", message: "Invalid updates list" };
+    }
+
+    const skuMap = getRowMap(sheet, FIELD_MAPS.PRODUCTS.sku);
+    let successCount = 0;
+
+    arrUpdates.forEach(updateItem => {
+        const sku = updateItem.sku;
+        const rowIdx = skuMap[sku];
+
+        if (rowIdx) {
+            Object.keys(updateItem).forEach(key => {
+                if (key === 'sku') return;
+                const colName = FIELD_MAPS.PRODUCTS[key];
+                if (colName) {
+                    const colIdx = getColIndex(sheet, colName);
+                    if (colIdx !== -1) {
+                        sheet.getRange(rowIdx, colIdx).setValue(updateItem[key]);
+                    }
+                }
+            });
+            successCount++;
+        }
+    });
+
+    return { status: "success", message: `Bulk updated ${successCount} products` };
+}
 
 function createPurchaseOrder(payload) {
     // Input: { po_id, supplier_id, total_cost, items: [{id, qty, cost}] }
